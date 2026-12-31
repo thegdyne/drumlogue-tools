@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Drum Player</title>
+<script type="module" src="./plugin/plugin.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #17150f; color: #f3e9d2; font-family: "Helvetica Neue", Arial, sans-serif; }
+  #sheet { box-sizing: border-box; width: 560px; height: 420px; padding: 24px 28px; transform-origin: 0 0; }
+  h1 { margin: 0 0 6px; font-size: 26px; }
+  #say { margin: 0 0 16px; font-size: 20px; color: #ffbf5e; height: 24px; }
+  .part { display: grid; grid-template-columns: 96px 1fr; align-items: center; height: 62px; margin-bottom: 8px; padding: 0 14px; border-radius: 6px; background: #252118; font-size: 20px; line-height: 1.2; }
+  .part b { font-size: 18px; }
+  .part.on { background: #ffbf5e; color: #17150f; }
+</style>
+</head>
+<body>
+<div id="sheet">
+  <h1 id="product">Drum Player: setup test</h1>
+  <p id="say">Press play in Bitwig</p>
+  <div class="part"><b>Bars 1, 2</b><span>Screen says B15. Thin, high kick</span></div>
+  <div class="part"><b>Bars 3, 4</b><span>Screen says D13. Deep kick</span></div>
+  <div class="part"><b>Bar 5</b><span>Kick tuned right up and short, long hats</span></div>
+  <div class="part"><b>Bar 6</b><span>Kick drops right down</span></div>
+</div>
+<script>
+  const sheet = document.getElementById("sheet");
+  const fit = () => { sheet.style.transform = `scale(${Math.min(innerWidth / 560, innerHeight / 420)})`; };
+  addEventListener("resize", fit);
+  fit();
+  addEventListener("DOMContentLoaded", () => {
+    if (!window.plugin) return;
+    const parts = [...document.querySelectorAll(".part")];
+    window.plugin.onLive(({ test }) => {
+      if (!test) return;
+      const [stage, playing] = test;
+      parts.forEach((part, i) => part.classList.toggle("on", playing > 0.5 && i === stage));
+      document.getElementById("say").textContent = playing > 0.5 ? "Sending now:" : "Press play in Bitwig";
+    });
+  });
+</script>
+</body>
+</html>

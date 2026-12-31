@@ -184,6 +184,8 @@ namespace
 //                                                  plays, tempo, place, bar, meter, cycle (engine/HostTime.h)
 //   void takeMoves (out)                         calls out (parameter, value) after each process, for
 //                                                  controls the capsule moves itself
+//   void sendMidi (out)                            calls out (sample, bytes, how many) after each process, for the
+//                                                  MIDI it plays. What came in is then not passed on
 //   void live (out)                                calls out (name, span of floats) for its page
 //   void saveData (std::vector<std::uint8_t>&) const   its own data, saved with the project after the
 //                                                  parameters (engine/StateData.h): on the message thread
@@ -210,6 +212,8 @@ template <typename C>
 concept TakesHostTime = requires (C& c, const engine::HostTime& time) { c.setHostTime (time); };
 template <typename C>
 concept MovesControls = requires (C& c) { c.takeMoves ([] (const auto&, float) {}); };
+template <typename C>
+concept SendsMidi = requires (C& c) { c.sendMidi ([] (int, const std::uint8_t*, int) {}); };
 template <typename C>
 concept ShowsLive = requires (C& c) { c.live ([] (const char*, std::span<const float>) {}); };
 template <typename C>
@@ -364,6 +368,20 @@ void passMoves (C& c, Set&& set) noexcept
         c.takeMoves (set);
     else
         juce::ignoreUnused (c, set);
+}
+
+// `midi` is what the host gets back: only what the capsule sends, or nothing from one that is bypassed.
+template <typename C>
+void passMidiOut (C& c, juce::MidiBuffer& midi, int samples, bool bypassed) noexcept
+{
+    if constexpr (SendsMidi<C>)
+    {
+        midi.clear();
+        if (!bypassed)
+            c.sendMidi ([&] (int at, const std::uint8_t* bytes, int size) { midi.addEvent (bytes, size, std::clamp (at, 0, std::max (0, samples - 1))); });
+    }
+    else
+        juce::ignoreUnused (c, midi, samples, bypassed);
 }
 
 template <typename C>
@@ -752,6 +770,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     passTempo (dsp, getPlayHead());
     passHostTime (dsp, getPlayHead());
     dsp.process (left, right, samples, capsule::Capsule::read (getter()));
+    passMidiOut (dsp, midi, samples, false);
 #ifdef PLUGIN_DEBUG_LOG
     debugLog->levels (loudestIn, buffer.getMagnitude (0, samples));
     const engine::DebugLog::Because because { *debugLog, engine::debug::By::plugin };
@@ -776,6 +795,7 @@ void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, ju
     if (getTotalNumInputChannels() == 1)
         buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
     delayDry (buffer, true);
+    passMidiOut (dsp, midi, buffer.getNumSamples(), true);
 }
 
 bool PluginProcessor::hasEditor() const
