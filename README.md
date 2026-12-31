@@ -17,6 +17,7 @@ machine and measures what comes back.
 | **Playing captured beats** | Works. Follows a track's structure, switches beats on the bar, drops drums out and in |
 | **Keeping time** | Measured: hits land 6 to 7.5 ms after they are sent, steady to about 0.4 ms. It sends MIDI clock too |
 | **Knowing the machine** | All 64 factory kits measured, and part of the kit file format worked out |
+| **Drum Player** | Works, and is still being worked on. A plugin that plays the beats from a DAW, with a Launchpad |
 | **Snap** | Works. A small synth of our own that runs on the drumlogue and adds attack to its analogue drums |
 | **Matching a drum's sound to a recording** | Early. Matching by numbers alone went too far, and an ear still does it better |
 | **Capturing beats** | **Not complete here.** The first stage, which finds the hits in a track, isn't in this repo yet |
@@ -30,7 +31,7 @@ You can't yet feed it a track and get a beat out. Two plain example beats are in
 2. **The sound as well as the beat.** The same numbers set the drumlogue's knobs and mix, and shape our own synths
    layered on its analogue drums.
 3. **An instrument to play live.** The kick from one beat, the snare from another, sparse to busy, fills and song
-   sections, from a grid of pads. A plugin that does the first part of this is being tried now, and isn't here yet.
+   sections, from a grid of pads. The plugin in `plugin/` does the first part of this. Song sections come next.
 4. **Kits of our own,** made on the drumlogue in the spirit of classic drum machines.
 
 The part that decides what to play knows nothing about the drumlogue, so one day it could drive something else.
@@ -75,12 +76,13 @@ with the drumlogue on input 5. Without one, add `--unchecked` to the end.
 | [docs/REFERENCE.md](docs/REFERENCE.md) | What can be programmed on a drumlogue, and how |
 | [docs/MANUAL-NOTES.md](docs/MANUAL-NOTES.md) | The manual, in short |
 | [docs/CLOCK.md](docs/CLOCK.md) | Checking the clock, and lining up another instrument |
+| [plugin/](plugin/README.md) | Drum Player: what it does and building it |
 | [units/](units/README.md) | Snap: what it does, building it and loading it |
 
 The docs are working notes, so some are rough, and they mention the gear they were made with.
 
 ## Licence
 
-MIT, but for `map.json`, which holds every note and control number from
+MIT, but for `plugin/`, which is AGPL v3, and `map.json`, which holds every note and control number from
 [midi.guide](https://midi.guide/d/korg/drumlogue/) (CC BY-SA 4.0). Other parts used are in
 [THIRD-PARTY.md](THIRD-PARTY.md). Not made or endorsed by Korg.

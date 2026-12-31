@@ -10,6 +10,9 @@
 | [Demucs](https://github.com/facebookresearch/demucs), model htdemucs | separating the drums | MIT code. Check the model's terms before any release |
 | [PyTorch](https://pytorch.org) | runs Demucs | BSD style |
 | [midi.guide](https://midi.guide/d/korg/drumlogue/) numbers, in `map.json` | notes and controls | CC BY-SA 4.0 |
-| [logue SDK](https://github.com/korginc/logue-sdk) | our own units (branch `sdk`) | BSD 3-clause |
+| [logue SDK](https://github.com/korginc/logue-sdk) | our own units, in `units/` | BSD 3-clause |
 
 The listening program named in `settings.json` is not part of this repo.
+
+The plugin has its own parts, as submodules: JUCE, clap-juce-extensions, cmake-includes and melatonin_inspector. Their
+licences come with them.

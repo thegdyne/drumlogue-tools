@@ -3,3 +3,5 @@ __pycache__/
 dna/private/
 live/
 settings.json
+*.dawproject
+notes/

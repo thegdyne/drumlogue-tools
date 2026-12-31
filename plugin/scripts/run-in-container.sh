@@ -14,6 +14,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $# -gt 0 ]] || { echo "usage: scripts/run-in-container.sh <command> [args...]" >&2; exit 2; }
 IMAGE=peculiar-juce-build
+ROOT=$(git rev-parse --show-toplevel)     # the whole repo is mounted, as the build asks git its date
+HERE=$(git rev-parse --show-prefix)
 CACHE="$HOME/.cache/ccache-peculiar-juce"
 mkdir -p "$CACHE" build-linux
 if ! podman image exists "$IMAGE"; then
@@ -32,7 +34,7 @@ if ! flock -n 9; then
 fi
 status=0
 podman run --rm --userns=keep-id -e HOME=/tmp -e CCACHE_DIR=/ccache "${ENV[@]}" \
-    -v "$CACHE":/ccache:z -v "$PWD":/src:z -w /src "$IMAGE" "$@" || status=$?
+    -v "$CACHE":/ccache:z -v "$ROOT":/src:z -w "/src/$HERE" "$IMAGE" "$@" || status=$?
 ELAPSED=$((SECONDS - START))
 printf 'elapsed: %dm %02ds\n' $((ELAPSED / 60)) $((ELAPSED % 60))
 exit "$status"

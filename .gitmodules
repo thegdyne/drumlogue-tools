@@ -1,16 +1,16 @@
-[submodule "JUCE"]
-	path = JUCE
+[submodule "plugin/JUCE"]
+	path = plugin/JUCE
 	url = https://github.com/juce-framework/JUCE/
 	branch = develop
-[submodule "modules/melatonin_inspector"]
-	path = modules/melatonin_inspector
+[submodule "plugin/modules/melatonin_inspector"]
+	path = plugin/modules/melatonin_inspector
 	url = https://github.com/sudara/melatonin_inspector.git
 	branch = main
-[submodule "cmake"]
-	path = cmake
+[submodule "plugin/cmake"]
+	path = plugin/cmake
 	url = https://github.com/sudara/cmake-includes.git
 	branch = main
-[submodule "modules/clap-juce-extensions"]
-	path = modules/clap-juce-extensions
+[submodule "plugin/modules/clap-juce-extensions"]
+	path = plugin/modules/clap-juce-extensions
 	url = https://github.com/free-audio/clap-juce-extensions.git
 	branch = main
