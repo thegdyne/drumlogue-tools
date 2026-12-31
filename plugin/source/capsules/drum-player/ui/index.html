@@ -6,38 +6,40 @@
 <script type="module" src="./plugin/plugin.js"></script>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #17150f; color: #f3e9d2; font-family: "Helvetica Neue", Arial, sans-serif; }
-  #sheet { box-sizing: border-box; width: 560px; height: 420px; padding: 24px 28px; transform-origin: 0 0; }
-  h1 { margin: 0 0 6px; font-size: 26px; }
-  #say { margin: 0 0 16px; font-size: 20px; color: #ffbf5e; height: 24px; }
-  .part { display: grid; grid-template-columns: 96px 1fr; align-items: center; height: 62px; margin-bottom: 8px; padding: 0 14px; border-radius: 6px; background: #252118; font-size: 20px; line-height: 1.2; }
-  .part b { font-size: 18px; }
-  .part.on { background: #ffbf5e; color: #17150f; }
+  #sheet { box-sizing: border-box; width: 560px; height: 300px; padding: 24px 28px; transform-origin: 0 0; }
+  h1 { margin: 0 0 18px; font-size: 24px; }
+  #now { height: 56px; font-size: 46px; font-weight: 700; color: #ffbf5e; white-space: nowrap; }
+  #kit { height: 34px; margin-top: 14px; font-size: 24px; }
+  #tempo { min-height: 56px; margin-top: 8px; font-size: 22px; line-height: 1.25; }
 </style>
 </head>
 <body>
 <div id="sheet">
-  <h1 id="product">Drum Player: setup test</h1>
-  <p id="say">Press play in Bitwig</p>
-  <div class="part"><b>Bars 1, 2</b><span>Screen says B15. Thin, high kick</span></div>
-  <div class="part"><b>Bars 3, 4</b><span>Screen says D13. Deep kick</span></div>
-  <div class="part"><b>Bar 5</b><span>Kick tuned right up and short, long hats</span></div>
-  <div class="part"><b>Bar 6</b><span>Kick drops right down</span></div>
+  <h1 id="product">Drum Player</h1>
+  <div id="now">Beat 9</div>
+  <div id="kit"></div>
+  <div id="tempo"></div>
 </div>
 <script>
-  const sheet = document.getElementById("sheet");
-  const fit = () => { sheet.style.transform = `scale(${Math.min(innerWidth / 560, innerHeight / 420)})`; };
+  const at = id => document.getElementById(id);
+  const fit = () => { at("sheet").style.transform = `scale(${Math.min(innerWidth / 560, innerHeight / 300)})`; };
   addEventListener("resize", fit);
   fit();
-  addEventListener("DOMContentLoaded", () => {
-    if (!window.plugin) return;
-    const parts = [...document.querySelectorAll(".part")];
-    window.plugin.onLive(({ test }) => {
-      if (!test) return;
-      const [stage, playing] = test;
-      parts.forEach((part, i) => part.classList.toggle("on", playing > 0.5 && i === stage));
-      document.getElementById("say").textContent = playing > 0.5 ? "Sending now:" : "Press play in Bitwig";
-    });
-  });
+  const say = (id, text) => { if (at(id).textContent !== text) at(id).textContent = text; };
+  const plain = bpm => String(Math.round(bpm * 100) / 100);
+  function show([file, program, setUp, playing, bar, bars, own, host]) {
+    if (file > 0.5) {
+      say("now", ["", "No beats file", "Can't read the beats", "No beat 9 in the file"][Math.round(file)]);
+      say("kit", "Nothing is sent to the drumlogue");
+      say("tempo", "");
+      return;
+    }
+    const kit = "ABCDEFGH"[Math.floor(program / 16)] + String(program % 16 + 1).padStart(2, "0");
+    say("now", playing < 0.5 ? "Beat 9: press play" : bar < 0 ? "Beat 9: next bar" : `Beat 9: bar ${bar + 1} of ${bars}`);
+    say("kit", setUp > 0.5 ? `Kit ${kit} and its knobs sent` : `Sending kit ${kit}...`);
+    say("tempo", host > 0 && Math.abs(host - own) > 0.05 ? `The song is at ${plain(host)}. This beat was made at ${plain(own)}` : "");
+  }
+  addEventListener("DOMContentLoaded", () => window.plugin?.onLive(({ drums }) => drums && show(drums)));
 </script>
 </body>
 </html>
