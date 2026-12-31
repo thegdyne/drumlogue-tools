@@ -20,34 +20,37 @@ constexpr long bar = 96000;   // samples, at 120
 
 TEST_CASE ("Beat file: the sound and the beat are read", "[drums]")
 {
-    const auto song = capsule::beatfile::read (madeUp, "9");
-    REQUIRE (song.state == capsule::Song::ready);
-    CHECK (song.program == 60);
-    REQUIRE (song.turns.size() == 4);
-    CHECK (song.turns[0].cc == 20);
-    CHECK (song.turns[2].channel == 4);
-    CHECK (song.turns[3].channel == 11);
-    CHECK (song.turns[3].cc == 7);
-    CHECK (song.bars.size() == 3);
-    CHECK (song.back == 1);
+    const auto set = capsule::beatfile::read (madeUp);
+    REQUIRE (set.state == capsule::Set::ready);
+    CHECK (set.program == 60);
+    REQUIRE (set.turns.size() == 4);
+    CHECK (set.turns[0].cc == 20);
+    CHECK (set.turns[2].channel == 4);
+    CHECK (set.turns[3].channel == 11);
+    CHECK (set.turns[3].cc == 7);
+    REQUIRE (set.beats.size() == 1);
+    CHECK (set.beats[0].number == 9);
+    CHECK (set.beats[0].bars.size() == 3);
+    CHECK (set.beats[0].back == 1);
 }
 
 TEST_CASE ("Beat file: what it doesn't understand is not played, and E01 is never loaded", "[drums]")
 {
-    using capsule::Song;
+    using capsule::Set;
     const juce::String text (madeUp);
-    const auto state = [] (const juce::String& t) { return capsule::beatfile::read (t, "9").state; };
-    CHECK (state ("{ nonsense") == Song::unreadable);
-    CHECK (state (text.replace ("D13", "E01")) == Song::unreadable);
-    CHECK (state (text.replace ("D13", "J13")) == Song::unreadable);
-    CHECK (state (text.replace ("\"tune\"", "\"tuna\"")) == Song::unreadable);
-    CHECK (state (text.replace ("\"rim\"", "\"cowbell\"")) == Song::unreadable);
-    CHECK (state (text.replace ("\"9\"", "\"11\"")) == Song::noBeat);
+    const auto state = [] (const juce::String& t) { return capsule::beatfile::read (t).state; };
+    CHECK (state ("{ nonsense") == Set::unreadable);
+    CHECK (state (text.replace ("D13", "E01")) == Set::unreadable);
+    CHECK (state (text.replace ("D13", "J13")) == Set::unreadable);
+    CHECK (state (text.replace ("\"tune\"", "\"tuna\"")) == Set::unreadable);
+    CHECK (state (text.replace ("\"rim\"", "\"cowbell\"")) == Set::unreadable);
+    CHECK (state (text.replace ("\"9\"", "\"nine\"")) == Set::unreadable);
+    CHECK (state (R"({ "sound": { "kit": "D13", "knobs": {} }, "beats": {} })") == Set::noBeat);
 }
 
 TEST_CASE ("Player: the setup goes out while stopped, the program first, and never while it plays", "[drums]")
 {
-    Rendition r (capsule::beatfile::read (madeUp, "9"));
+    Rendition r (capsule::beatfile::read (madeUp));
     r.run (6 * 48000, false);
     REQUIRE (r.of (0xc0).size() == 2);   // a second after loading, and once more
     const auto program = std::find_if (r.sent.begin(), r.sent.end(), [] (const auto& s) { return s.status == 0xc0; });
@@ -74,7 +77,7 @@ TEST_CASE ("Player: every hit once, on its sample, whatever the block, and round
 {
     for (const auto block : { 1, 64, 128, 441, 1024 })
     {
-        Rendition r (capsule::beatfile::read (madeUp, "9"));
+        Rendition r (capsule::beatfile::read (madeUp));
         r.block = block;
         r.run (6 * 48000, false);
         const auto start = r.now;
@@ -96,7 +99,7 @@ TEST_CASE ("Player: every hit once, on its sample, whatever the block, and round
 
 TEST_CASE ("Player: moved into the middle of a bar, it waits for the next one; every note is let go", "[drums]")
 {
-    Rendition r (capsule::beatfile::read (madeUp, "9"));
+    Rendition r (capsule::beatfile::read (madeUp));
     r.run (6 * 48000, false);
     r.run (bar, true);
     r.sent.clear();
@@ -115,19 +118,95 @@ TEST_CASE ("Player: moved into the middle of a bar, it waits for the next one; e
     CHECK (r.of (0x90).size() == r.of (0x80).size());
 }
 
-// Not a test: plays the file in DRUM_PLAYER_BEATS for DRUM_PLAYER_BARS bars at its own tempo, and writes what was sent to
-// DRUM_PLAYER_OUT, for tools/drums/check.py.
+namespace
+{
+// Two beats of two bars, in the wrong order in the file. In 11 each bar has its own kick, and the second bar is the full one.
+const char* const two = R"({ "sound": { "kit": "D13", "knobs": {} }, "beats": {
+  "11": { "bpm": 140, "bars": 2, "clean": { "kick": [[1, 0.0, 21], [17, 0.0, 22]], "snare": [[21, 0.0, 23]], "hat": [[19, 0.0, 24]] } },
+  "2": { "bpm": 120, "bars": 2, "clean": { "kick": [[1, 0.0, 11], [17, 0.0, 12]], "snare": [[5, 0.0, 13]], "layer": [[5, 0.0, 14]],
+         "rim": [[7, 0.0, 15]], "hat": [[3, 0.0, 16]], "open hat": [[15, 0.0, 17]] } } } })";
+
+std::vector<int> levels (const Rendition& r)
+{
+    std::vector<int> found;
+    for (const auto& s : r.of (0x90))
+        found.push_back (s.second);
+    return found;
+}
+}
+
+TEST_CASE ("Player: a beat switched to comes in on the next bar, at its first full bar", "[drums]")
+{
+    Rendition r (capsule::beatfile::read (two));
+    REQUIRE (r.set.beats.size() == 2);
+    CHECK (r.set.beats[0].number == 2);
+    r.run (6 * 48000, false);
+    r.run (bar / 4, true);
+    r.asked.beat = 1;
+    r.run (bar / 2, true);
+    CHECK (r.player.beatNow() == 0);   // not yet
+    r.run (bar / 2, true);
+    CHECK (r.player.beatNow() == 1);
+    CHECK (r.player.beatBar() == 1);
+    r.run (bar - bar / 4 - 100, true);
+    CHECK (levels (r) == std::vector<int> { 11, 16, 13, 14, 15, 17, 22, 24, 23 });
+    CHECK (r.of (0xc0).size() == 2);   // the kit isn't loaded again
+}
+
+TEST_CASE ("Player: drums drop out and come back on the bar, with what goes with them", "[drums]")
+{
+    Rendition r (capsule::beatfile::read (two));
+    r.run (6 * 48000, false);
+    r.asked.out = capsule::snare;
+    r.run (bar - 9000, true);
+    CHECK (levels (r) == std::vector<int> { 11, 16, 17 });
+    CHECK (r.player.outNow() == capsule::snare);
+    r.asked.out = 0;
+    r.run (bar, true);   // bar 2 has a kick alone
+    r.asked.out = capsule::kick | capsule::hats;
+    r.run (bar, true);
+    CHECK (levels (r) == std::vector<int> { 11, 16, 17, 12, 13, 14, 15 });
+}
+
+TEST_CASE ("Player: pressed too late for this bar line, a change waits for the next", "[drums]")
+{
+    Rendition r (capsule::beatfile::read (two));
+    r.run (6 * 48000, false);
+    r.run (bar - 1000, true);
+    r.asked.beat = 1;
+    r.run (2000, true);
+    CHECK (r.player.beatNow() == 0);
+    r.run (bar, true);
+    CHECK (r.player.beatNow() == 1);
+}
+
+// Not a test: plays the file in DRUM_PLAYER_BEATS and writes what was sent to DRUM_PLAYER_OUT, for tools/drums/check.py.
+// DRUM_PLAYER_ASKS is what is asked for before each bar, "place in the set:groups out", with spaces between. It is pressed
+// in the middle of the bar before. The tempo is the first beat's own.
 TEST_CASE ("Drum check: play a beat file and write down what is sent", "[.drums-file]")
 {
     const auto setting = [] (const char* name) { return juce::SystemStats::getEnvironmentVariable (name, {}); };
     Rendition r (capsule::beatfile::open());
-    REQUIRE (r.song.state == capsule::Song::ready);
-    r.bpm = r.song.bpm;
+    REQUIRE (r.set.state == capsule::Set::ready);
+    const auto asks = juce::StringArray::fromTokens (setting ("DRUM_PLAYER_ASKS"), " ", "");
+    REQUIRE (! asks.isEmpty());
+    const auto ask = [&] (int index) {
+        const auto& text = asks[index];
+        r.asked = { text.upToFirstOccurrenceOf (":", false, false).getIntValue(), text.fromFirstOccurrenceOf (":", false, false).getIntValue() };
+    };
+    ask (0);
+    REQUIRE (r.asked.beat < static_cast<int> (r.set.beats.size()));
+    r.bpm = r.set.beats[static_cast<std::size_t> (r.asked.beat)].bpm;
     r.run (6 * 48000, false);
     const auto start = r.now;
-    const auto bars = setting ("DRUM_PLAYER_BARS").getIntValue();
-    REQUIRE (bars > 0);
-    r.run (std::lround (bars * 240.0 / r.bpm * Rendition::rate), true);
+    const auto barLength = 240.0 / r.bpm * Rendition::rate;
+    for (int index = 1; index <= asks.size(); ++index)
+    {
+        r.run (std::lround ((index - 0.5) * barLength) + start - r.now, true);
+        if (index < asks.size())
+            ask (index);
+    }
+    r.run (std::lround (asks.size() * barLength) + start - r.now, true);
     juce::String out;
     for (const auto& s : r.sent)
         out << juce::String (s.at - start) << " " << s.status << " " << s.first << " " << s.second << "\n";

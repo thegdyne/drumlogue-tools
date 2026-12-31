@@ -4,6 +4,10 @@
   "channel": "all",
   "message": "cc",
   "parameters": [
-    { "id": "output_gain", "name": "Output Gain", "kind": "continuous", "cc": 85, "source": "assigned" }
+    { "id": "output_gain", "name": "Output Gain", "kind": "continuous", "cc": 85, "source": "assigned" },
+    { "id": "beat", "name": "Beat", "kind": "choice", "options": ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"], "cc": null, "source": "none" },
+    { "id": "kick_out", "name": "Kick out", "kind": "toggle", "cc": null, "source": "none" },
+    { "id": "snare_out", "name": "Snare out", "kind": "toggle", "cc": null, "source": "none" },
+    { "id": "hats_out", "name": "Hats out", "kind": "toggle", "cc": null, "source": "none" }
   ]
 }

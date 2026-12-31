@@ -5,13 +5,14 @@
 #include <cmath>
 #include <vector>
 
-// A Song played as a host would play it, and everything that was sent.
+// A Set played as a host would play it, and everything that was sent.
 struct Rendition
 {
     struct Sent { long at; int status, first, second, size; };   // at: samples since the first block
 
     static constexpr double rate = 48000.0;
-    capsule::Song song;
+    capsule::Set set;
+    capsule::Player::Asked asked;
     capsule::Player player;
     std::vector<Sent> sent;
     long now = 0;
@@ -19,7 +20,7 @@ struct Rendition
     int block = 128;
     bool inside = true;   // every message was inside its block
 
-    explicit Rendition (capsule::Song toPlay) : song (std::move (toPlay)) { player.prepare (rate, &song); }
+    explicit Rendition (capsule::Set toPlay) : set (std::move (toPlay)) { player.prepare (rate, &set); }
 
     void run (long samples, bool playing)
     {
@@ -32,7 +33,7 @@ struct Rendition
             time.playing = playing;
             time.bpm = bpm;
             time.beats = beat;
-            player.run (time, size);
+            player.run (time, asked, size);
             std::vector<Sent> these;
             for (const auto& m : player.messages())
             {

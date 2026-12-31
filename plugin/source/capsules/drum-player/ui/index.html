@@ -5,41 +5,115 @@
 <title>Drum Player</title>
 <script type="module" src="./plugin/plugin.js"></script>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #17150f; color: #f3e9d2; font-family: "Helvetica Neue", Arial, sans-serif; }
-  #sheet { box-sizing: border-box; width: 560px; height: 300px; padding: 24px 28px; transform-origin: 0 0; }
-  h1 { margin: 0 0 18px; font-size: 24px; }
-  #now { height: 56px; font-size: 46px; font-weight: 700; color: #ffbf5e; white-space: nowrap; }
-  #kit { height: 34px; margin-top: 14px; font-size: 24px; }
-  #tempo { min-height: 56px; margin-top: 8px; font-size: 22px; line-height: 1.25; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #17150f; color: #f3e9d2; font-family: "Helvetica Neue", Arial, sans-serif; user-select: none; }
+  #sheet { box-sizing: border-box; width: 560px; height: 400px; padding: 18px 24px; transform-origin: 0 0; }
+  #now { height: 44px; font-size: 36px; font-weight: 700; color: #ffbf5e; white-space: nowrap; }
+  #kit { height: 26px; font-size: 19px; }
+  #tempo { height: 30px; font-size: 19px; }
+  .drow { position: relative; display: grid; gap: 10px; margin-top: 12px; }
+  #beats { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  #groups { grid-template-columns: repeat(3, 1fr); }
+  .dkey { box-sizing: border-box; position: relative; height: 104px; padding: 0; border: 3px solid #7d6c49; border-radius: 8px; background: #252118; color: #f3e9d2; font: inherit; cursor: pointer; }
+  .dkey b { display: block; font-size: 32px; }
+  .dkey span { display: block; height: 22px; font-size: 18px; }
+  .dkey.lit { background: #ffbf5e; border-color: #ffbf5e; color: #17150f; }
+  .dkey.coming { border-color: #ffbf5e; }
 </style>
 </head>
 <body>
 <div id="sheet">
-  <h1 id="product">Drum Player</h1>
-  <div id="now">Beat 9</div>
+  <div id="now">Drum Player</div>
   <div id="kit"></div>
   <div id="tempo"></div>
+  <div class="drow" id="beats"></div>
+  <div class="drow" id="groups">
+    <button class="dkey"><b>Kick</b><span></span></button>
+    <button class="dkey"><b>Snare</b><span></span></button>
+    <button class="dkey"><b>Hats</b><span></span></button>
+  </div>
 </div>
 <script>
+  const most = 8;
   const at = id => document.getElementById(id);
-  const fit = () => { at("sheet").style.transform = `scale(${Math.min(innerWidth / 560, innerHeight / 300)})`; };
+  const fit = () => { at("sheet").style.transform = `scale(${Math.min(innerWidth / 560, innerHeight / 400)})`; };
   addEventListener("resize", fit);
   fit();
-  const say = (id, text) => { if (at(id).textContent !== text) at(id).textContent = text; };
+  const say = (element, text) => { if (element.textContent !== text) element.textContent = text; };
   const plain = bpm => String(Math.round(bpm * 100) / 100);
-  function show([file, program, setUp, playing, bar, bars, own, host]) {
+
+  // A value the plugin has too (plugin.link).
+  function value(start) {
+    let position = start;
+    const listeners = new Set();
+    return {
+      getNormalisedValue: () => position,
+      setNormalisedValue(to) { position = to; for (const fn of listeners) fn(); draw(); },
+      valueChangedEvent: { addListener: fn => listeners.add(fn) },
+    };
+  }
+  const beat = value(3 / (most - 1));
+  const outs = [value(0), value(0), value(0)];
+  const groups = [...at("groups").children];
+  const seen = { drums: [1, -1, 0, 0, -1, -1, 0, 0], numbers: [], lengths: [], tempos: [] };
+
+  groups.forEach((key, i) => key.addEventListener("click", () => outs[i].setNormalisedValue(outs[i].getNormalisedValue() > 0.5 ? 0 : 1)));
+
+  function drawKeys(count) {
+    if (at("beats").children.length === count) return;
+    at("beats").replaceChildren(...Array.from({ length: count }, (_, i) => {
+      const key = document.createElement("button");
+      key.className = "dkey";
+      key.append(document.createElement("b"), document.createElement("span"));
+      key.addEventListener("click", () => beat.setNormalisedValue(i / (most - 1)));
+      return key;
+    }));
+  }
+
+  // Lit is what sounds now. "next" is what has been pressed and hasn't happened yet.
+  function mark(key, lit, coming, word) {
+    key.classList.toggle("lit", lit);
+    key.classList.toggle("coming", coming);
+    say(key.lastChild, word);
+  }
+
+  function draw() {
+    const [file, program, setUp, playing, sounding, bar, out, host] = seen.drums;
+    const count = seen.numbers.filter(n => n > 0).length;
+    drawKeys(file > 0.5 ? 0 : count);
     if (file > 0.5) {
-      say("now", ["", "No beats file", "Can't read the beats", "No beat 9 in the file"][Math.round(file)]);
-      say("kit", "Nothing is sent to the drumlogue");
-      say("tempo", "");
+      say(at("now"), ["", "No beats file", "Can't read the beats", "No beats in the file"][Math.round(file)]);
+      say(at("kit"), "Nothing is sent to the drumlogue");
+      say(at("tempo"), "");
+      groups.forEach(key => mark(key, false, false, ""));
       return;
     }
+    const chosen = Math.min(Math.round(beat.getNormalisedValue() * (most - 1)), count - 1);
     const kit = "ABCDEFGH"[Math.floor(program / 16)] + String(program % 16 + 1).padStart(2, "0");
-    say("now", playing < 0.5 ? "Beat 9: press play" : bar < 0 ? "Beat 9: next bar" : `Beat 9: bar ${bar + 1} of ${bars}`);
-    say("kit", setUp > 0.5 ? `Kit ${kit} and its knobs sent` : `Sending kit ${kit}...`);
-    say("tempo", host > 0 && Math.abs(host - own) > 0.05 ? `The song is at ${plain(host)}. This beat was made at ${plain(own)}` : "");
+    const plays = playing > 0.5 && sounding >= 0;
+    const now = plays ? sounding : chosen;
+    say(at("now"), plays ? `Beat ${seen.numbers[now]}: bar ${bar + 1} of ${seen.lengths[now]}` : `Beat ${seen.numbers[now]}: ${playing > 0.5 ? "next bar" : "press play"}`);
+    say(at("kit"), setUp > 0.5 ? `Kit ${kit} and its knobs sent` : `Sending kit ${kit}...`);
+    const own = seen.tempos[now];
+    say(at("tempo"), host > 0 && Math.abs(host - own) > 0.05 ? `Playing at ${plain(host)}. This beat was made at ${plain(own)}` : "");
+    [...at("beats").children].forEach((key, i) => {
+      say(key.firstChild, String(seen.numbers[i]));
+      const coming = plays && i === chosen && i !== sounding;
+      mark(key, i === now, coming, coming ? "next" : "");
+    });
+    groups.forEach((key, i) => {
+      const asked = outs[i].getNormalisedValue() > 0.5;
+      const isOut = plays ? (out >> i & 1) === 1 : asked;
+      const coming = plays && asked !== isOut;
+      mark(key, !isOut, coming, coming ? (asked ? "out next bar" : "in next bar") : isOut ? "out" : "in");
+    });
   }
-  addEventListener("DOMContentLoaded", () => window.plugin?.onLive(({ drums }) => drums && show(drums)));
+  draw();
+  addEventListener("DOMContentLoaded", () => {
+    if (!window.plugin) return;
+    window.plugin.link("beat", beat, at("beats"));
+    ["kick_out", "snare_out", "hats_out"].forEach((id, i) => window.plugin.link(id, outs[i], groups[i]));
+    window.plugin.onLive(values => { Object.assign(seen, values); draw(); });
+  });
 </script>
 </body>
 </html>
