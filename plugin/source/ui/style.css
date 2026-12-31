@@ -1,0 +1,140 @@
+/* Plugin Starter: one knob on a plain panel. The page is drawn at a fixed design size and
+   scaled to the window (app.js); the editor keeps the same aspect ratio (PluginEditor.cpp). */
+:root {
+  color-scheme: dark;
+  --design-w: 360px;
+  --design-h: 280px;
+  --sans: system-ui, -apple-system, sans-serif;
+  --serif: var(--sans);
+  --cream: #efe4c4;
+  --cream-dim: rgba(239, 228, 196, .62);
+  --brass-hi: #f8e6ad;
+  --record: #ff5a3c;
+  --glass: #0b1510;
+  --trace: #ffcf7a;
+  font-family: var(--sans);
+  background: #1d2a22;
+  color: var(--cream);
+}
+
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1d2a22; }
+/* A control panel, not a document: no text to select. The knob's typed-value box still selects. */
+html { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+input { user-select: text; -webkit-user-select: text; }
+
+.stage {
+  width: var(--design-w);
+  height: var(--design-h);
+  transform-origin: 0 0;
+  transform: scale(var(--scale, 1));
+  display: grid;
+  grid-template-rows: auto 1fr;
+  box-sizing: border-box;
+  padding: 18px;
+}
+
+h1 { margin: 0; font: 600 16px/1 var(--sans); letter-spacing: .2em; text-transform: uppercase; text-align: center; }
+
+#controls .dial { width: 96px; height: 96px; }
+
+.controls {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 4px;
+}
+
+/* A knob: rendered brass cap, engraved pointer and scale. */
+.control { position: relative; display: grid; justify-items: center; gap: 2px; }
+
+.dial {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  margin: 8px 4px 4px;
+  border-radius: 50%;
+  background: url("./knob.png") center / 112% 112% no-repeat;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The pointer turns; the light on the brass doesn't. */
+.dial::before {
+  position: absolute;
+  inset: 7%;
+  content: "";
+  border-radius: 50%;
+  transform: rotate(var(--angle, 135deg));
+  background: linear-gradient(to bottom, #20160a 0 100%) top center / 2.5px 40% no-repeat;
+  filter: drop-shadow(0 1px 0 rgba(255,240,200,.45));
+}
+
+.dial::after {
+  position: absolute;
+  inset: -8px;
+  content: "";
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-conic-gradient(from -135.6deg, var(--cream-dim) 0 1.2deg, transparent 1.2deg var(--tick, 27deg));
+  -webkit-mask:
+    radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 4px)),
+    conic-gradient(from 136.5deg, transparent 0 87deg, #000 0);
+  -webkit-mask-composite: source-in;
+  mask:
+    radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 4px)),
+    conic-gradient(from 136.5deg, transparent 0 87deg, #000 0);
+  mask-composite: intersect;
+}
+
+.dial:focus { outline: none; }
+.dial:focus-visible::after { background: repeating-conic-gradient(from -135.6deg, var(--brass-hi) 0 1.2deg, transparent 1.2deg var(--tick, 27deg)); }
+
+/* Engraved name; while the knob is touched, its value takes the name's place. */
+.control > label {
+  font: 700 14px/18px var(--serif);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--cream);
+  text-shadow: 0 1px 0 rgba(0,0,0,.45);
+  transition: opacity .12s;
+}
+
+.rotary-value, .rotary-entry {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  min-width: 70px;
+  height: 18px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 3px;
+  background: var(--glass);
+  box-shadow: 0 0 0 1px rgba(201,163,82,.55);
+  color: var(--trace);
+  font: 600 12px/18px var(--sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .12s;
+}
+
+.control:hover > .rotary-value,
+.control:has(.dial:active) > .rotary-value { opacity: 1; pointer-events: auto; cursor: text; }
+.control[data-live-value="true"] > .rotary-value { opacity: 1; }
+.control[data-live-value="true"] > label { opacity: 0; }
+.control:hover > label,
+.control:has(.dial:active) > label { opacity: 0; }
+.rotary-entry:not([hidden]) { opacity: 1; pointer-events: auto; outline: none; }
+.rotary-entry[aria-invalid="true"] { box-shadow: 0 0 0 1px var(--record); }
+
+/* The typing box any control can use (value-entry.js); capsules restyle it per control. */
+.value-entry { box-sizing: border-box; width: 100%; min-width: 40px; font: inherit; color: inherit; background: var(--glass);
+  border: 0; border-radius: 3px; padding: 0 4px; text-align: center; outline: none; user-select: text; -webkit-user-select: text; }
+.value-entry[hidden] { display: none; }
+.value-entry[aria-invalid="true"] { box-shadow: 0 0 0 1px var(--record); }

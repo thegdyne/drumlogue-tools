@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- One patchable grid for sound and movement: Sine of Our Times' grid, with sound able to go through it as well.
+     A sketch to play, not a plugin. The sound is matrix-mixer.h. -->
+<head>
+<meta charset="UTF-8">
+<title>Sound and movement in one grid</title>
+<meta name="claude:search" content="A matrix mixer to play: sound and movement patched through one small grid, and a small knob beside every dial: press an Out, then turn it. Two LFOs that run free or in time, an envelope, a follower, drift, an echo, a filter and a freeze, on a walnut, enamel and brushed metal panel like modular hardware.">
+<link rel="stylesheet" href="../page/lab.css">
+<link rel="stylesheet" href="sketch.css">
+<link rel="stylesheet" href="../vintage/vintage.css">
+<link rel="stylesheet" href="../vintage/patch-grid.css">
+<link rel="stylesheet" href="../vintage/small-knobs.css">
+<script src="../page/parts/strips.js"></script>
+<script src="../page/lab.js"></script>
+<script src="../vintage/strips.js"></script>
+<script src="../vintage/vintage.js"></script>
+<script src="../vintage/patch-grid.js"></script>
+<script src="../vintage/small-knobs.js"></script>
+<script src="sound.js"></script>
+<script src="lab-sketch.js"></script>
+<style>
+  body { padding-top: 40px; box-sizing: border-box; }   /* clear of the test sounds */
+  .panel { padding: 12px 40px 16px; gap: 11px; }
+  #input, .panel-header > :last-child { zoom: 1.3; }
+  .halves { display: grid; grid-template-columns: minmax(0, 1fr) 566px; gap: 12px; }
+  .stack { display: flex; flex-direction: column; gap: 11px; min-width: 0; }
+  .pairs { display: grid; gap: 12px; }
+  .pane { padding: 9px 24px 10px; gap: 0; }
+  .pane h2 { font-size: 21px; line-height: 24px; margin-left: 10px; }
+  .pane .timed-beside { gap: 0 4px; margin-right: 6px; }
+  .pane .timed-beside > .timed-says { font: 600 20px/22px "Barlow Semi Condensed", sans-serif; color: inherit; width: 148px; text-align: center; }
+  .pane .timed-beside > .choice-row .pill-btn { width: 92px; }
+  /* A box's name with its lamps, as a pane's name is. */
+  .pane .signals { flex: 1; min-height: 24px; margin: 0 10px; font: 600 21px/24px "Barlow Semi Condensed", sans-serif; letter-spacing: 0.10em; color: inherit; text-shadow: none; }
+  .pane .signals .signal span { font-size: 20px; line-height: 24px; letter-spacing: 0.04em; }
+  #adjustTops { gap: 70px; }
+  .pane:has(> #outs) .signals { gap: 10px; margin-right: 0; }
+  .pane .tops { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin: -7px 0 7px; }
+  .pane-row { gap: 8px; justify-content: space-evenly; margin-top: -9px; }
+  #grid { margin-top: 0; }
+  .legend { display: flex; justify-content: center; gap: 26px; font: 600 19px/22px "Barlow Semi Condensed", sans-serif; }
+  .legend i { display: inline-block; width: 26px; height: 5px; margin-right: 8px; vertical-align: middle; border-radius: 2px; }
+  .stack .display { position: relative; flex: 1; min-height: 246px; }
+  #lanes { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  /* A little screen, for one LFO, the envelope, or one side of Adjust. */
+  .scope { width: 236px; height: 138px; border-radius: 6px; background: #11120e; box-shadow: inset 0 0 0 2px #000, 0 0 0 3px #4a4031; }
+  #envelope .scope, #follower .scope { width: 164px; }
+  /* The follower's gate: a lamp, and a source of its own to click. */
+  .gate { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 8px 6px; font: 600 20px/22px "Barlow Semi Condensed", sans-serif; }
+  .gate i { width: 34px; height: 34px; border-radius: 50%; background: #3a1d10; box-shadow: 0 0 0 3px #0d0b08, 0 0 0 5px #6b5c42; }
+  .gate.lit i { background: #ff8a2e; box-shadow: 0 0 0 3px #0d0b08, 0 0 0 5px #6b5c42, 0 0 18px 6px rgba(255,130,40,0.75); }
+  .pane .timed:not(.timed-beside) { gap: 2px; margin: -12px 0 -6px; }   /* no taller than it was before the switch */
+  .side .scope { width: 196px; height: 132px; }
+  /* A knob to be read from across the room: lit round the edge as far as it is turned, with its name and its value under it. */
+  .ringed { position: relative; flex: none; display: flex; flex-direction: column; align-items: flex-start; width: 94px; padding-top: 19px; }
+  .ringed .v-ctrl, .ringed output { width: 94px; text-align: center; white-space: nowrap; }
+  /* Where the small knob sits: a square on the dial's middle, as small-knobs.js wants it. */
+  .small-seat { position: absolute; left: 0; top: 10px; width: 94px; height: 94px; pointer-events: none; z-index: 2; }
+  .small-seat > * { pointer-events: auto; }
+  .timed .timed-knobs { position: relative; width: 136px; justify-items: start; }
+  .timed:not(.timed-beside) .timed-knobs { margin-left: 42px; }
+  .pane .timed-beside > .timed-says { justify-self: start; margin-left: -27px; }
+  .ringed canvas, .v-cross canvas { position: absolute; pointer-events: none; }
+  .v-cross { position: relative; }
+  .ringed canvas { left: 0; top: 0; }
+  .v-patching .ringed .glows { border-radius: 50%; box-shadow: 0 0 0 9px #ffb53a, 0 0 18px 12px rgba(255,150,40,0.85); }
+  .ringed .v-ctrl > :not(.v-knob), .ringed output { position: relative; z-index: 1; }   /* their names stay clear of the light */
+  .ringed .v-ctrl { gap: 4px; }
+  .ringed output { font: 600 20px/22px "Barlow Semi Condensed", sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .pane.dark .ringed output, .pane.brown .ringed output { color: #ffd9a0; }
+  .v-ctrl { font-size: 20px; line-height: 22px; letter-spacing: 0.02em; }
+  .v-marks span { font-size: 19px; line-height: 20px; }
+  .v-marks span.on { font-weight: 700; }
+  .v-grid .v-name { font-size: 18px; line-height: 20px; }
+  .v-grid .v-name small { font-size: 17px; }
+  .v-grid .v-out .v-name { width: 108px; }
+  .v-grid .v-in .v-name { width: 84px; font-size: 17px; }
+  .side { display: flex; align-items: center; gap: 12px; }
+  .takes { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 600 20px/22px "Barlow Semi Condensed", sans-serif; letter-spacing: 0.02em; }
+  .takes button { width: 98px; padding: 11px 2px; border: 0; border-radius: 5px; cursor: pointer; background: #11120e; color: #f2ebd9; box-shadow: 0 0 0 2px #6b5c42; font: inherit; }
+  .takes button.on { box-shadow: 0 0 0 3px #ffb53a; color: #ffb53a; }
+  /* Only what can be picked is lit: the follower takes a sound, the envelope a movement, an Adjust anything but an Adjust. */
+  .taking-adj .side, .taking-adj .small-out[data-source], .taking-env [data-source="from_envelope"], .taking-env .carrier, .taking-env [data-source="from_follower"], .taking-follow [data-source]:not(.carrier) { outline: none !important; box-shadow: none !important; }
+</style>
+</head>
+<body>
+
+<!-- ===== PANEL ===== -->
+<div class="panel" id="panel" style="width: 2330px;">
+  <div class="panel-header">
+    <div id="input" data-source="from_input"></div>
+    <div class="nameplate">Sound and Movement</div>
+    <div style="gap:28px;"><div id="ccs"></div><div id="fineButton"></div><div id="output"></div></div>
+  </div>
+  <div class="halves">
+    <div class="stack">
+      <div class="display"><canvas id="lanes" width="2944" height="512"></canvas></div>
+      <div class="pairs" style="grid-template-columns: 720px 1fr 200px;">
+        <section class="pane cream" data-source="from_echo"><div class="tops"><h2>Echo</h2></div><div class="pane-row" id="echo"></div></section>
+        <section class="pane metal" data-source="from_filter"><div class="tops"><h2>Filter</h2></div><div class="pane-row" id="filter"></div></section>
+        <section class="pane white"><div class="tops"><h2>Output</h2></div><div class="pane-row" id="outs"></div></section>
+      </div>
+      <div class="pairs" style="grid-template-columns: 1fr 800px;">
+        <section class="pane dark" data-source="from_envelope"><div class="tops"><h2>Envelope</h2></div><div class="pane-row" id="envelope"></div></section>
+        <section class="pane dark" data-source="from_follower"><div class="tops"><h2>Follower</h2></div><div class="pane-row" id="follower"></div></section>
+      </div>
+    </div>
+    <section class="pane white"><div class="tops" id="gridTops"><h2>Patch</h2></div>
+      <div class="pane-row" id="grid"></div>
+      <div class="legend"><span><i style="background:#e8761c"></i>Sound</span><span><i style="background:#3d93a6"></i>Movement</span></div>
+      <div class="legend">Small knob: press an Out, then turn it</div>
+    </section>
+  </div>
+  <div class="pairs" style="grid-template-columns: 1fr 1fr;">
+    <section class="pane dark" data-source="from_lfo1"><div class="tops"><h2>LFO 1</h2></div><div class="pane-row" id="lfo1"></div></section>
+    <section class="pane dark" data-source="from_lfo2"><div class="tops"><h2>LFO 2</h2></div><div class="pane-row" id="lfo2"></div></section>
+  </div>
+  <div class="pairs" style="grid-template-columns: 1fr 184px 580px;">
+    <section class="pane dark"><div class="tops" id="adjustTops"></div><div class="pane-row">
+      <div class="side" id="adj_a" data-source="from_adj_a"></div><div class="side" id="adj_b" data-source="from_adj_b"></div>
+    </div></section>
+    <section class="pane dark" data-source="from_drift"><div class="tops"><h2>Drift</h2></div><div class="pane-row" id="drift"></div></section>
+    <section class="pane brown" data-source="from_freeze"><div class="tops"><h2>Freeze</h2></div><div class="pane-row" id="freeze"></div></section>
+  </div>
+</div>
+
+<!-- ===== CONTROLS ===== -->
+<script>
+// In matrix-mixer.h's order, both lists: the first four of each carry sound.
+const sources = [
+  { id: "from_input", section: "Input", what: "sound", input: true, carries: "sound", help: "The sound coming in" },
+  { id: "from_echo", section: "Echo", what: "sound", carries: "sound", help: "What comes out of the echo: only its repeats" },
+  { id: "from_filter", section: "Filter", what: "sound", carries: "sound", help: "What comes out of the filter" },
+  { id: "from_freeze", section: "Freeze", what: "sound", carries: "sound", help: "The held loop. Silent until Hold is on" },
+  { id: "from_drift", section: "Drift", what: "wander", help: "Slow chaos: it wanders for ever and never repeats" },
+  { id: "from_lfo1", section: "LFO 1", what: "wave", loop: true, help: "A wave going round, as fast as Rate or in time" },
+  { id: "from_lfo2", section: "LFO 2", what: "wave", loop: true, help: "The other wave. On Step, each LFO is clocked by the other" },
+  { id: "from_envelope", section: "Env", what: "level", help: "Up and back down once for each trigger, or round and round on Cycle" },
+  { id: "from_follower", section: "Follower", what: "level", help: "How loud the sound it takes is" },
+  { id: "from_gate", section: "Gate", what: "on / off", help: "The follower's gate: on while the sound is loud enough, off when it isn't" },
+  { id: "from_adj_a", section: "Adjust A", what: "out", help: "Any source, turned down, upside down, or moved up or down" },
+  { id: "from_adj_b", section: "Adjust B", what: "out", help: "Any source, turned down, upside down, or moved up or down" }];
+const targets = [["out_in", "Output"], ["echo_in", "Echo"], ["filter_in", "Filter"], ["freeze_in", "Freeze"], ["echo_time", "Echo"], ["echo_repeats", "Echo"], ["echo_spring", "Echo"],
+  ["cutoff", "Filter"], ["resonance", "Filter"], ["drive", "Filter"], ["size", "Freeze"], ["pitch", "Freeze"], ["speed", "Drift"],
+  ...[1, 2].flatMap(n => ["rate", "skew"].map(what => [`lfo${n}_${what}`, "LFO " + n])),
+  ["env_rise", "Env"], ["env_fall", "Env"], ["env_curve", "Env"], ["follow_rise", "Follower"], ["follow_fall", "Follower"], ["gate_at", "Follower"], ...["a", "b"].flatMap(x => ["amount", "offset"].map(what => [`adj_${x}_${what}`, "Adjust " + x.toUpperCase()]))].map(([id, section], k) => k < 4 ? { id, section, carries: "sound" } : { id, section });
+const spec = { sources, targets, columns: ["from_input", "from_echo", "from_filter", "from_drift"], rows: ["out_in", "echo_in", "filter_in", "cutoff"],
+  // It loads with only the input into the output, at 50%: every other knob in the grid is at 0. Example has a row of these for each column.
+  starts: { col1_row1: 0.5 },
+  example: [[0.7, 0.55, 0, 0], [0.45, 0, 0.8, 0], [0.6, 0.5, 0, 0], [0, 0.35, 0, 0.6]],
+  // The UC4's encoders are two rows of four, as the grid is: its first group is the top two rows, its second the bottom two.
+  cc: Object.fromEntries([0, 1, 2, 3].flatMap(col => [0, 1, 2, 3].map(row => [`col${col + 1}_row${row + 1}`, [21, 25, 41, 45][row] + col]))) };
+
+// What can move a dial by its small knob, in matrix-mixer.h's order from Drift on, and every dial has one.
+const smallSpec = { movers: [["drift", "Drift", "drift"], ["lfo1", "LFO 1", "lfo"], ["lfo2", "LFO 2", "lfo2"], ["envelope", "Envelope", "envelope", true], ["follower", "Follower", "follower", true], ["gate", "Gate", "gate", true],
+  ["adj_a", "Adjust A", "adjustA"], ["adj_b", "Adjust B", "adjustB"]].map(([id, name, colour, rests]) => ({ id: "from_" + id, name, colour, rests })), moved: targets.map(t => t.id) };
+
+const fullName = s => s.section === "Env" ? "Envelope" : s.section, isAdjust = s => s.section.startsWith("Adjust");
+const adjustTakes = sources.filter(s => !isAdjust(s)), followTakes = sources.filter(s => s.carries);
+const triggers = sources.filter(s => !s.carries && !["from_envelope", "from_follower"].includes(s.id));   // the follower's is its gate
+const c = Lab.controls([
+  { id: "input_level", name: "Input", min: -24, max: 12, def: 0, unit: "dB", cc: 77 },
+  { id: "input_mute", name: "Mute", kind: "toggle", cc: 86, help: "Silences what comes in. The loops carry on" },
+  { id: "echo_in", name: "In", def: 1, unit: "%", cc: 51, help: "How far open the way into the echo is, for all that is patched into it" },
+  ...Lab.timedControls({ id: "echo_time", name: "Time", min: 10, max: 3000, def: 375, unit: "ms", cc: 52, skew: 0.4, length: 6, help: "How long between repeats. Turning it bends them, like a tape changing speed" }),
+  { id: "echo_repeats", name: "Repeats", min: 0, max: 1.1, def: 0, unit: "%", cc: 53, help: "How much goes round again inside the echo. The grid can send it round a longer way" },
+  { id: "echo_spring", name: "Spring", def: 0, unit: "%", cc: 54, help: "A spring tank behind the repeats" },
+  { id: "filter_in", name: "In", def: 1, unit: "%", cc: 55, help: "How far open the way into the filter is, for all that is patched into it" },
+  { id: "cutoff", name: "Cutoff", min: 20, max: 20000, def: 900, unit: "Hz", cc: 56, skew: 0.3, help: "Where the filter cuts" },
+  { id: "resonance", name: "Resonance", def: 0.25, unit: "%", cc: 57, help: "How much it rings at the cutoff. From about 90% it sings by itself, with nothing going in. Below 25% it is softer than flat" },
+  { id: "drive", name: "Drive", def: 0, unit: "%", cc: 58, help: "How hard the filter is fed. It growls, and its ringing pulls harmonics out of the sound" },
+  { id: "filter_type", name: "Type", labels: ["Low", "Band", "High", "Notch"], def: 0, cc: 82, help: "Which part of the sound is kept: the lows, a band, the highs, or all but a band" },
+  { id: "freeze_in", name: "In", def: 1, unit: "%", cc: 71, help: "How far open the way into Freeze is. It always remembers its last 4 seconds" },
+  { id: "hold", name: "Hold", labels: ["Off", "On"], def: 0, cc: 81, help: "On catches what has just gone into Freeze and loops it" },
+  { id: "size", name: "Size", min: 0.04, max: 4, def: 0.5, unit: "s", cc: 72, skew: 0.4, help: "How long the loop is" },
+  { id: "pitch", name: "Pitch", min: -24, max: 24, def: 0, unit: "st", cc: 73, help: "The loop played higher or lower, in semitones" },
+  { id: "speed", name: "Speed", min: 0.05, max: 5, def: 1, unit: "x", cc: 74, skew: 0.4, help: "How fast Drift wanders" },
+  ...["adj_a", "adj_b"].flatMap((id, k) => [
+    { id: id + "_from", name: "Takes", labels: adjustTakes.map(fullName), def: 5 + k, help: "What goes into this side. Press here, then click the panel of what it should take" },
+    { id: id + "_amount", name: "Amount", min: -1, max: 1, def: 1, unit: "%", help: "How much of it comes out. At 0 nothing does. Below 0 it is upside down: what went up goes down" },
+    { id: id + "_offset", name: "Offset", min: -1, max: 1, def: 0, unit: "%", help: "Moves the whole swing up or down. With Amount at 0 it is a steady push" }]),
+  ...[1, 2].flatMap(n => [
+    ...Lab.timedControls({ id: `lfo${n}_rate`, name: "Rate", min: 0.002, max: 20, def: n === 1 ? 1 : 0.7, unit: "Hz", skew: 0.25, help: "How often it goes round. At the bottom, once in eight minutes. In time, it goes by the test drums' 90 BPM" }),
+    { id: `lfo${n}_skew`, name: "Skew", min: -1, max: 1, def: 0, unit: "%", help: "Pushes the middle of the wave to one side: a triangle becomes a ramp, a square a thin pulse, a sine leans. Random takes no notice" },
+    { id: `lfo${n}_shape`, name: "Wave", labels: ["Sine", "Triangle", "Square", "Random", "Step"], def: 0, help: `Triangle with Skew makes both ramps. Random holds a new level each time round. Step is this one's own sine, caught and held each time LFO ${3 - n} comes round` }]),
+  { id: "env_from", name: "Trigger", labels: triggers.map(fullName), def: triggers.findIndex(s => s.id === "from_gate"), help: "What sets the envelope off, each time it comes up through 0. Press here, then click its panel" },
+  { id: "env_cycle", name: "Cycle", labels: ["Off", "On"], def: 0, help: "On, the envelope goes round by itself and takes no notice of its trigger" },
+  { id: "follow_from", name: "Takes", labels: followTakes.map(fullName), def: 0, help: "Which sound it follows. Press here, then click the sound's panel" },
+  { id: "follow_rise", name: "Rise", min: 0.001, max: 60, def: 0.005, unit: "s", skew: 0.2, help: "The quickest it can go all the way up" },
+  { id: "follow_fall", name: "Fall", min: 0.001, max: 60, def: 0.15, unit: "s", skew: 0.2, help: "The quickest it can come all the way down" },
+  { id: "gate_at", name: "Gate at", min: 0.05, max: 1, def: 0.5, unit: "%", help: "How loud the sound has to be for the gate to open: the dashed line on the screen" },
+  { id: "env_rise", name: "Rise", min: 0.001, max: 60, def: 0.005, unit: "s", skew: 0.2, help: "How long it takes to go all the way up, to a minute" },
+  { id: "env_fall", name: "Fall", min: 0.001, max: 60, def: 0.4, unit: "s", skew: 0.2, help: "How long it takes to come all the way down, to a minute" },
+  { id: "env_curve", name: "Curve", min: -1, max: 1, def: 0, unit: "%", help: "Bends both slopes. In the middle they are straight. To the left they bulge, to the right they scoop, as a plucked string dies away" },
+  { id: "out_in", name: "Level", def: 0.8, unit: "%", cc: 78, help: "How loud it all is" },
+  { id: "fine", name: "Fine", kind: "toggle", cc: 99, help: "While it is on, or Shift is held, knobs move in small steps" },
+  ...Vintage.patchGrid.controls(spec),
+  ...Vintage.smallKnobs.controls(smallSpec)
+]);
+</script>
+
+<!-- ===== WIRING ===== -->
+<script>
+Lab.look({ readable: "large", headers: "inline" });
+const at = id => document.getElementById(id), put = (id, part) => { at(id).append(part.el); return part; };
+put("input", Lab.input(c));
+put("fineButton", Lab.fineButton(c.fine));
+put("ccs", Lab.ccSwitch());
+const out = put("output", Lab.output());
+
+// The displays on the glass, one for each source. Clicking one is how a column is given something else to follow.
+const glass = at("lanes"), WIDE = glass.width, LANE = 57, LANES = 9;
+const laneAt = e => {
+  const panel = e.target.closest?.("[data-source]");
+  if (panel && panel !== glass) return panel.dataset.source;
+  if (e.target !== glass) return null;
+  const box = glass.getBoundingClientRect();
+  return sources[Math.min(LANES - 1, Math.max(0, Math.floor((e.clientY - box.top) / box.height * LANES)))].id;
+};
+let said = "", saidAt = -1e9, begun = false;
+const say = text => { said = text; saidAt = performance.now(); };
+const surface = { Input: "#8a5a34", Echo: "#d0ae6c", Filter: "#b4b6b8", Freeze: "#7d4030", Drift: "#3d93a6", "LFO 1": "#7fc4a8", "LFO 2": "#a9c46a", Env: "#8f7fc4", Follower: "#c9a24a", Gate: "#ff8a2e", "Adjust A": "#d982a8", "Adjust B": "#d982a8", Output: "#d9d1bf" };
+const grid = Vintage.patchGrid(c, at("grid"), { ...spec, surface, cell: 100, size: 78, neon: 126, pick: laneAt, display: glass, say, also: Vintage.smallKnobs.ids(smallSpec), direct: id => small.moves(id), changed: () => { if (grid.asking()) small.stop(); } });
+// The small knobs. An LFO that is in time can't have its Rate moved.
+const small = Vintage.smallKnobs(c, { ...smallSpec, say, through: id => grid.reaches(id), changed: () => { grid.refresh(); works.show(); },
+  name: id => `${targets.find(t => t.id === id).section.replace(/^Env$/, "Envelope")} ${c[id].name}`,
+  held: id => { const n = /^lfo(\d)_rate$/.exec(id)?.[1]; return n && c[id + "_sync"].getScaledValue() ? `LFO ${n} is in time, so nothing moves its Rate until it is Free` : ""; } });
+const seat = (box, id) => { const el = document.createElement("div"); el.className = "small-seat"; box.append(el); return small.beside(el, id, 76, 94); };
+// One kind of knob everywhere. It is lit from 0 to where it is set, and orange from there to where the grid has moved it. One that
+// goes below 0 has its 0 at the top, marked.
+const turn = v => (-225 + 270 * v) * Math.PI / 180;
+function ring(k, x, y, r, { set, to = set, zero = 0, lit = "#ffd9a0", bed = "#0d0b08", wide = 6 }) {
+  const arc = (a, b, colour) => { k.strokeStyle = colour; k.lineWidth = wide; k.beginPath(); k.arc(x, y, r + wide / 2 + 1, turn(Math.min(a, b)), turn(Math.max(a, b))); k.stroke(); };
+  arc(0, 1, bed);
+  if (Math.abs(set - zero) > 0.002) arc(zero, set, lit);
+  if (Math.abs(to - set) > 0.004) arc(set, to, "#ff5a1e");
+  k.strokeStyle = "#fff6e0"; k.lineWidth = Math.max(4, r / 9); k.lineCap = "round"; k.beginPath();
+  k.moveTo(x + 0.45 * r * Math.cos(turn(set)), y + 0.45 * r * Math.sin(turn(set))); k.lineTo(x + 0.88 * r * Math.cos(turn(set)), y + 0.88 * r * Math.sin(turn(set))); k.stroke();
+  k.lineCap = "butt";
+}
+function shownAs(state) {
+  const v = state.getScaledValue(), size = Math.abs(v), sign = v > 0 ? "+" : v < 0 ? "\u2212" : "";
+  if (/^lfo._rate$/.test(state.id)) return size < 1 ? `${(1 / size).toFixed(size < 0.1 ? 0 : 1)} s` : `${size.toFixed(1)} Hz`;
+  if (/^(env|follow)_(rise|fall)$/.test(state.id)) return size < 0.1 ? `${(size * 1000).toFixed(size < 0.01 ? 1 : 0)} ms` : `${size.toFixed(size < 10 ? 2 : 0)} s`;
+  if (/skew|curve|amount|offset/.test(state.id)) return (Math.round(size * 100) ? sign : "") + Math.round(size * 100) + "%";
+  return state.text();
+}
+function ringed(row, id, says = true, target = true) {
+  const SIZE = 76, WIDE = 94, HIGH = 104, state = c[id], part = Vintage.knob(state, { size: SIZE, kind: "bar" }), box = document.createElement("div"), over = document.createElement("canvas"), value = document.createElement("output");
+  const low = state.range.min, zero = low < 0 ? -low / (state.range.max - low) : 0, k = over.getContext("2d");
+  box.className = "ringed";
+  box.dataset.param = id;
+  over.width = 2 * WIDE; over.height = 2 * HIGH;
+  over.style.width = WIDE + "px"; over.style.height = HIGH + "px";
+  part.el.querySelector(".v-face").classList.add("glows");   // lit while a row waits for what it should move
+  box.append(part.el, over, ...(says ? [value] : []));
+  if (row) at(row).append(box);
+  let now = null;
+  const show = () => {
+    const set = state.getNormalisedValue(), patched = box.closest(".patched");
+    k.setTransform(2, 0, 0, 2, 0, 0); k.clearRect(0, 0, WIDE, HIGH);
+    ring(k, WIDE / 2, 19 + SIZE / 2, SIZE / 2, { set, zero, to: patched ? now ?? set : set });
+    if (low < 0) {
+      const dark = !box.closest(".dark, .brown");
+      k.fillStyle = dark ? "#1f1a15" : "#f2e6c9"; k.fillRect(WIDE / 2 - 1.5, 9, 3, 11);
+      k.font = '700 17px "Barlow Semi Condensed", sans-serif'; k.textAlign = "center"; k.fillText("0", WIDE / 2 - 11, 13);
+    }
+    value.textContent = shownAs(state);
+  };
+  state.valueChangedEvent.addListener(show);
+  show();
+  document.fonts.ready.then(show);
+  const moved = v => { now = v; show(); };
+  if (!target) return { el: box, moved };
+  box.style.width = WIDE + seat(box, id) + "px";
+  grid.target(id, box, moved);
+}
+// One with a Free / In time switch: whichever of its two knobs is showing is the target. moved(v) is what the grid does to it: the
+// free knob's place, and where that puts the other, or null when it can't be moved in time.
+function timedRing(row, id, inTimeAt, options) {
+  const made = [], part = Lab.timed(c, id, { bpm: () => 90, words: shownAs, make: state => { const one = ringed(null, state.id, false, false); made.push(one); return one; }, ...options });
+  at(row).append(part.el);
+  seat(part.knobs, id);
+  grid.target(id, part.knobs, v => { made[0].moved(v); made[1].moved(part.inTime() ? inTimeAt(v, part) : null); });
+  return part;
+}
+// The grid's own knobs the same way: orange where they pass sound, blue where they move something.
+at("grid").querySelectorAll(".v-cross").forEach(cross => {
+  const state = c[cross.dataset.param], over = document.createElement("canvas"), k = over.getContext("2d");
+  over.width = over.height = 200;
+  Object.assign(over.style, { width: "100px", height: "100px", left: "0", top: "0" });
+  cross.append(over);
+  const show = () => { k.setTransform(2, 0, 0, 2, 0, 0); k.clearRect(0, 0, 100, 100); ring(k, 50, 50, 39, { set: state.getNormalisedValue(), ...(cross.classList.contains("v-move") ? { lit: "#5fd0ea", bed: "#1b5261" } : { lit: "#ffa148", bed: "#8a4310" }), wide: 8 }); };
+  state.valueChangedEvent.addListener(show);
+  new MutationObserver(show).observe(cross, { attributes: true, attributeFilter: ["class"] });
+  show();
+});
+ringed("echo", "echo_in");
+// In time, the grid bends Time off the beat: v is then how far the middle of its travel has been moved (matrix-mixer.h).
+timedRing("echo", "echo_time", (v, part) => part.along(part.playing().seconds * (10 + 2990 * Math.pow(v, 1 / 0.4)) / 173), { most: 3, beside: true });
+for (const id of ["echo_repeats", "echo_spring"]) ringed("echo", id);
+for (const id of ["filter_in", "cutoff", "resonance", "drive"]) ringed("filter", id);
+put("filter", Vintage.slide(c.filter_type, { width: 50 })).el.dataset.param = "filter_type";
+ringed("freeze", "freeze_in");
+put("freeze", Vintage.toggle(c.hold, { width: 54 })).el.dataset.param = "hold";
+for (const id of ["size", "pitch"]) ringed("freeze", id);
+ringed("drift", "speed");
+
+const scope = (row, title) => { const el = document.createElement("canvas"); el.className = "scope"; el.title = title; at(row).append(el); el.width = 2 * el.offsetWidth; el.height = 2 * el.offsetHeight; return el.getContext("2d"); };
+const scopes = {}, rates = [];
+for (const n of [1, 2]) {
+  const lfo = "lfo" + n;
+  scopes[lfo] = scope(lfo, "One turn of the wave as it is now, with the dot where it has got to. Random and Step have no turn to draw, so it shows their last few seconds");
+  rates.push(timedRing(lfo, lfo + "_rate", () => null));
+  ringed(lfo, lfo + "_skew");
+  put(lfo, Vintage.slide(c[lfo + "_shape"], { width: 70 })).el.dataset.param = lfo + "_shape";
+}
+// Takes, on the envelope and on Adjust: press it, then the panel of what it should take, as for a column of the grid.
+const takers = {
+  env: { row: "envelope", name: "The envelope", verb: "is triggered by", ask: "now click what should trigger it", list: triggers, no: id => id === "from_envelope" ? "The envelope can't trigger itself" : "That is a sound. Give it to the follower, and its gate is the trigger" },
+  follow: { row: "follower", name: "The follower", list: followTakes, no: "The follower follows a sound: Input, Echo, Filter or Freeze" },
+  adj_a: { row: "adj_a", name: "Adjust A", list: adjustTakes, no: "An Adjust can't take in an Adjust" },
+  adj_b: { row: "adj_b", name: "Adjust B", list: adjustTakes, no: "An Adjust can't take in an Adjust" } };
+let taking = null;
+const take = who => {
+  if (who) small.stop();
+  taking = who;
+  document.body.classList.toggle("v-choosing", !!who);
+  document.body.classList.toggle("taking", !!who);
+  for (const [name, on] of [["env", who === "env"], ["follow", who === "follow"], ["adj", /^adj/.test(who ?? "")]]) document.body.classList.toggle("taking-" + name, on);
+  for (const x of Object.keys(takers)) takers[x].button.classList.toggle("on", x === who);
+};
+function takes(who) {
+  const state = c[who + "_from"], box = document.createElement("div"), button = takers[who].button = document.createElement("button"), name = document.createElement("span");
+  box.className = "takes"; box.dataset.param = state.id; box.title = state.help; name.textContent = state.name;
+  const show = () => { button.textContent = state.text(); };
+  state.valueChangedEvent.addListener(show);
+  show();
+  button.addEventListener("click", () => take(taking === who ? null : who));
+  box.append(button, name);
+  at(takers[who].row).append(box);
+}
+for (const side of ["adj_a", "adj_b"]) {
+  takes(side);
+  for (const what of ["amount", "offset"]) ringed(side, `${side}_${what}`);
+  scopes[side] = scope(side, "Faint is what goes in, bright is what comes out. It can't go past the lines at the top and bottom");
+}
+scopes.env = scope("envelope", "One time up and down as it is set, with the dot where it has got to");
+takes("env");
+put("envelope", Vintage.toggle(c.env_cycle, { width: 54 })).el.dataset.param = "env_cycle";
+for (const id of ["env_rise", "env_fall", "env_curve"]) ringed("envelope", id);
+scopes.follow = scope("follower", "Faint is how loud the sound is, bright is what comes out. The gate is on while that is above the dashed line, and the screen is lit then");
+takes("follow");
+for (const id of ["follow_rise", "follow_fall", "gate_at"]) ringed("follower", id);
+const lamp = document.createElement("div");
+lamp.className = "gate"; lamp.dataset.source = "from_gate"; lamp.title = "Lit while the sound is loud enough. It can trigger the envelope, or go to the grid as a source of its own";
+lamp.append(document.createElement("i"), "Gate");
+at("follower").append(lamp);
+for (const s of followTakes) document.querySelectorAll(`[data-source="${s.id}"]`).forEach(el => el.classList.add("carrier"));
+document.addEventListener("pointerdown", e => {
+  if (!taking || takers[taking].button.contains(e.target)) return;
+  const who = taking, { name, list, no, verb = "now takes" } = takers[who], picked = laneAt(e), id = who === "env" && picked === "from_follower" ? "from_gate" : picked, k = list.findIndex(s => s.id === id);
+  take(null);
+  if (!id) return say("Nothing was picked, so it is as it was");
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (k >= 0) c[who + "_from"].setScaledValue(k);
+  say(k >= 0 ? `${name} ${verb} ${id === "from_gate" ? "the follower's gate" : c[who + "_from"].text()}` : typeof no === "function" ? no(id) : no);
+  const stop = click => { click.preventDefault(); click.stopImmediatePropagation(); };
+  document.addEventListener("click", stop, true);
+  window.addEventListener("pointerup", () => setTimeout(() => document.removeEventListener("click", stop, true), 50), { once: true });
+}, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && taking) take(null); });
+
+ringed("outs", "out_in");
+put("gridTops", grid.resets);
+// Each box's name, with a lamp for what goes in and one for what comes out.
+// Press a movement's Out, then turn a small knob.
+const lamps = (place, ...rest) => {
+  const [id, name, into, out] = rest, made = Lab.signals(id, name, { into, out, inline: true, size: 24 });
+  place.append(made.el);
+  if (out === "movement") small.out(made.out, "from_" + id);
+  else if (out) small.sound(made.out, `${name} is a sound, so it goes through the grid: press a column's name, then this panel`);
+  return made;
+};
+for (const [id, name, into, out] of [["echo", "Echo", "sound", "sound"], ["filter", "Filter", "sound", "sound"], ["freeze", "Freeze", "sound", "sound"], ["outs", "Output", "sound", null],
+  ["envelope", "Envelope", "movement", "movement"], ["follower", "Follower", "sound", "movement"], ["lfo1", "LFO 1", null, "movement"], ["lfo2", "LFO 2", null, "movement"], ["drift", "Drift", null, "movement"]]) {
+  const tops = at(id).closest(".pane").querySelector(".tops");
+  tops.replaceChildren();
+  lamps(tops, id, name, into, out);
+}
+for (const side of ["a", "b"]) lamps(at("adjustTops"), "adj_" + side, "Adjust " + side.toUpperCase(), "movement", "movement").out.dataset.source = "from_adj_" + side;
+small.out(lamp, "from_gate");
+document.querySelectorAll(".pane").forEach(pane => Vintage.screws(pane, { size: 15 }));
+
+// What a dial does nothing for, and why.
+const list = (kind, id) => (kind === "row" ? targets : sources)[c[id].getScaledValue()];
+const fed = place => spec.rows.some((_, row) => list("row", `row${row + 1}_target`).id === place && spec.columns.some((_, col) =>
+  list("col", `col${col + 1}_source`).carries === "sound" && c[`col${col + 1}_row${row + 1}`].getNormalisedValue() > 0.005));
+// What takes this in: an Adjust, or the envelope unless it goes round by itself. They can take in each other.
+const takenBy = id => Object.keys(takers).filter(x => takers[x].list[c[x + "_from"].getScaledValue()].id === id && !(x === "env" && c.env_cycle.getScaledValue())).map(x => ({ env: "from_envelope", follow: "from_follower" })[x] ?? "from_" + x)
+  .concat(id === "from_follower" ? ["from_gate"] : []);   // the gate comes from the follower's level
+const onward = (id, test, seen = []) => takenBy(id).some(x => !seen.includes(x) && (test(x) || onward(x, test, [...seen, x])));
+const followed = id => onward(id, x => followed1(x)) || followed1(id), leaves = id => onward(id, x => leaves1(x)) || leaves1(id);
+const followed1 = id => (smallSpec.movers.some(m => m.id === id) && small.uses(id)) || spec.columns.some((_, col) => list("col", `col${col + 1}_source`).id === id);
+const leaves1 = id => (smallSpec.movers.some(m => m.id === id) && small.uses(id)) || spec.columns.some((_, col) => list("col", `col${col + 1}_source`).id === id && spec.rows.some((_, row) => c[`col${col + 1}_row${row + 1}`].getNormalisedValue() > 0.005));
+// Near the top of Resonance the filter sings by itself.
+const alone = place => place === "filter_in" && c.resonance.getScaledValue() > 0.89;
+const hungry = (place, name) => () => {
+  if (alone(place)) { /* it needs nothing going in */ }
+  else if (!spec.rows.some((_, row) => list("row", `row${row + 1}_target`).id === place)) return `No row goes into ${name}. Press a row's name in the grid, then ${name}'s In dial`;
+  else if (!fed(place)) return `No sound goes into ${name} yet. Turn up an orange knob on its row`;
+  if (followed("from_" + name.toLowerCase())) return leaves("from_" + name.toLowerCase()) ? "" : `${name} goes nowhere yet. Turn up a knob in its column`;
+  return `No column follows ${name}, so it isn't heard. Press a column's name in the grid, then the ${name} panel`;
+};
+const idle = { out_in: () => fed("out_in") ? "" : "No sound goes to the output yet. Turn up an orange knob on its row" };
+for (const id of ["echo_in", "echo_time", "echo_time_note", "echo_repeats", "echo_spring"]) idle[id] = hungry("echo_in", "Echo");
+for (const id of ["filter_in", "cutoff", "resonance", "drive", "filter_type"]) idle[id] = hungry("filter_in", "Filter");
+for (const id of ["freeze_in", "hold"]) idle[id] = hungry("freeze_in", "Freeze");
+for (const id of ["size", "pitch"]) idle[id] = () => hungry("freeze_in", "Freeze")() || (c.hold.getScaledValue() ? "" : "Hold is off, so there is no loop yet");
+const used = (id, name) => () => leaves(id) ? "" : followed(id) ? `Nothing is turned up in the ${name} column yet` : `Nothing uses ${name} yet. Press its Out and turn a small knob, or press a column's name in the grid, then this panel`;
+idle.speed = used("from_drift", "Drift");
+// An LFO works too when the other is on Step and patched: it is what clocks it.
+const turning = n => used("from_lfo" + n, "LFO " + n)() && (c[`lfo${3 - n}_shape`].getScaledValue() < 4 || used("from_lfo" + (3 - n), "")()) ? used("from_lfo" + n, "LFO " + n)() : "";
+for (const n of [1, 2]) {
+  idle[`lfo${n}_shape`] = used("from_lfo" + n, "LFO " + n);
+  idle[`lfo${n}_rate_note`] = () => turning(n) || (spec.rows.some((_, row) => list("row", `row${row + 1}_target`).id === `lfo${n}_rate`) ? `In time, LFO ${n} keeps to the beat: what is patched to its Rate does nothing until it is Free` : "");
+  idle[`lfo${n}_rate`] = () => turning(n);
+  idle[`lfo${n}_skew`] = () => used("from_lfo" + n, "LFO " + n)() || (c[`lfo${n}_shape`].getScaledValue() === 3 ? "Random takes no notice of Skew" : "");
+}
+for (const id of ["follow_rise", "follow_fall"]) idle[id] = used("from_follower", "the follower");
+idle.gate_at = () => leaves("from_gate") ? "" : "Nothing uses the gate yet. It can trigger the envelope, or be a column in the grid";
+for (const id of ["env_rise", "env_fall", "env_curve", "env_cycle"]) idle[id] = used("from_envelope", "the envelope");
+idle.env_from = () => c.env_cycle.getScaledValue() ? "Cycle is on, so the envelope takes no notice of its trigger" : "";
+for (const x of ["a", "b"]) for (const what of ["amount", "offset"]) idle[`adj_${x}_${what}`] = used("from_adj_" + x, "Adjust " + x.toUpperCase());
+const works = Lab.working(c, { idle: { ...idle, ...grid.idle }, say });
+for (const s of Object.values(c)) if (/^(col|row)\d|^hold$|^lfo._(rate_sync|shape)$|^adj_._from$|^(env|follow)_from$|^env_cycle$/.test(s.id)) s.valueChangedEvent.addListener(works.show);
+for (const s of Object.values(c)) if (s.kind === "continuous") s.valueChangedEvent.addListener(() => { if (performance.now() - saidAt > 60) say(`${s.name.replace(">", "\u2192")}  ${/^lfo._rate$/.test(s.id) && s.getScaledValue() < 1 ? `once in ${(1 / s.getScaledValue()).toFixed(s.getScaledValue() < 0.1 ? 0 : 1)} s` : s.text()}`); });
+grid.ready();
+small.ready();
+for (const n of [1, 2]) c[`lfo${n}_rate_sync`].valueChangedEvent.addListener(small.light);
+for (const s of Object.values(c)) if (/^(col|row)\d/.test(s.id)) s.valueChangedEvent.addListener(small.light);
+works.show();
+
+// Each source's last few seconds: how loud a sound is 30 times a second, and every reading of a movement, 187 of them a second.
+const SHOWN = 230, READINGS = 1437;
+const g = glass.getContext("2d"), past = sources.map(source => new Array(source.carries ? SHOWN : READINGS).fill(0)), hues = ["#d9a066", "#f0cf8a", "#cfd3d6", "#e07a55", "#5fc4dc", "#8fdcbc", "#c5de8a", "#b3a3ea", "#e8c25a", "#ff8a2e", "#f0a3c4", "#f0a3c4"];
+const heard = new Array(READINGS).fill(0);   // what goes into the follower
+const remember = (list, more) => { list.push(...more); list.splice(0, more.length); };
+// One line through them all, `across` wide.
+function trace(k, points, x, across, middle, reach, wide = 5) {
+  const step = across / (points.length - 1);
+  k.lineWidth = wide; k.lineJoin = "round"; k.beginPath();
+  points.forEach((v, i) => k.lineTo(x + i * step, middle - v * reach));
+  k.stroke();
+}
+function draw() {
+  g.fillStyle = "#11120e"; g.fillRect(0, 0, WIDE, 512);
+  sources.slice(0, LANES).forEach((source, k) => {
+    const top = k * LANE, middle = top + LANE / 2;
+    g.fillStyle = "rgba(242,235,217,0.14)"; g.fillRect(0, top + LANE - 1, WIDE, 2);
+    if (!source.carries) {
+      g.fillStyle = "rgba(242,235,217,0.4)"; g.fillRect(260, middle - 1, WIDE - 280, 2);
+      g.font = '600 34px "Barlow Semi Condensed", sans-serif'; g.textAlign = "right"; g.fillText("0", 244, middle + 12);
+    }
+    g.fillStyle = hues[k];
+    if (source.carries) past[k].forEach((v, i) => { const tall = Math.max(1, v * LANE * 0.42); g.fillRect(260 + i * (WIDE - 280) / SHOWN, middle - tall, 8, 2 * tall); });
+    else { g.strokeStyle = hues[k]; trace(g, past[k], 260, WIDE - 280, middle, LANE * 0.4); }
+    g.font = '600 42px "Barlow Semi Condensed", sans-serif'; g.textAlign = "left"; g.fillText(fullName(source), 26, middle + 14);
+  });
+  const asking = grid.asking() || (taking ? `${takers[taking].name}: ${takers[taking].ask ?? "now click the panel it should take"}` : "") || (performance.now() - saidAt < 2200 ? "" : small.asking()), text = asking || (performance.now() - saidAt < 2200 ? said : !begun ? "Click anywhere to start the drums" : fed("out_in") ? "" : "Nothing goes to the output yet: turn up an orange knob on its row");
+  if (!text) return;
+  g.font = '600 44px "Barlow Semi Condensed", sans-serif'; g.textAlign = "right";
+  const wide = g.measureText(text).width;
+  g.fillStyle = "rgba(17,18,14,0.9)"; g.fillRect(WIDE - wide - 48, 6, wide + 40, 60);
+  g.fillStyle = asking ? "#ffb53a" : "#f2ebd9"; g.fillText(text, WIDE - 28, 51);
+}
+// The little screens: 0 across the middle, and lines where a movement can go no further. Drawn twice as big as they are shown.
+let lfos = null, envelope = null;
+function clear(k) {
+  const { width, height } = k.canvas, half = height / 2 + 14, reach = height / 2 - 34;
+  k.fillStyle = "#11120e"; k.fillRect(0, 0, width, height);
+  k.fillStyle = "rgba(242,235,217,0.2)"; k.fillRect(42, half - reach - 1, width - 54, 2); k.fillRect(42, half + reach - 1, width - 54, 2);
+  k.fillStyle = "rgba(242,235,217,0.6)"; k.fillRect(42, half - 1, width - 54, 2);
+  k.font = '600 34px "Barlow Semi Condensed", sans-serif'; k.textAlign = "center"; k.fillText("+", 20, half - reach + 11); k.fillText("0", 20, half + 11); k.fillText("\u2212", 20, half + reach + 10);
+  return { x: 42, across: width - 54, half, reach };
+}
+const write = (k, text) => { k.font = '600 35px "Barlow Semi Condensed", sans-serif'; k.textAlign = "right"; k.fillStyle = "rgba(242,235,217,0.9)"; k.fillText(text, k.canvas.width - 12, 31); };
+const recent = (list, seconds) => list.slice(-Math.round(seconds * 187.5));
+function drawPicture(k, box, picture, place, colour, dot, from = picture[0]) {
+  k.strokeStyle = colour; k.lineWidth = 6; k.lineJoin = "round"; k.beginPath(); k.moveTo(box.x, box.half - from * box.reach);
+  picture.forEach((v, i, all) => {
+    const x = box.x + (i + 0.5) * box.across / all.length;
+    if (i && Math.abs(v - all[i - 1]) > 0.7) k.lineTo(x, box.half - all[i - 1] * box.reach);   // an edge is upright
+    k.lineTo(x, box.half - v * box.reach);
+  });
+  k.stroke();
+  if (!dot) return;
+  const v = picture[Math.min(picture.length - 1, Math.floor(place * picture.length))];
+  k.fillStyle = "#fff"; k.beginPath(); k.arc(box.x + place * box.across, box.half - v * box.reach, 11, 0, 7); k.fill();
+}
+const inAndOut = (k, box, into, out, hue, bright) => {
+  k.globalAlpha = 0.5; k.strokeStyle = hue; trace(k, into, box.x, box.across, box.half, box.reach, 4); k.globalAlpha = 1;
+  k.strokeStyle = bright; trace(k, out, box.x, box.across, box.half, box.reach, 6);
+  write(k, "faint in, bright out");
+};
+// A sound's loudness comes 30 times a second, so it is spread out to go beside a movement.
+const beside = (index, seconds) => recent(past[index], sources[index].carries ? seconds * 30 / 187.5 : seconds);
+function drawSmall() {
+  for (const n of [1, 2]) {
+    const k = scopes["lfo" + n], shape = c[`lfo${n}_shape`], rate = rates[n - 1], now = lfos?.[n - 1], box = clear(k);
+    const hz = now?.hz ?? c[`lfo${n}_rate`].getScaledValue();
+    write(k, shape.getScaledValue() === 4 ? `Step, clocked by LFO ${3 - n}` : `${shape.text()}, ${rate.inTime() ? "once every " + Lab.DIVISIONS[rate.playing().place].replace(/^1 bar$/, "bar") : hz < 1 ? `once in ${(1 / hz).toFixed(hz < 0.1 ? 0 : 1)} s` : hz.toFixed(1) + " Hz"}`);
+    if (!now) continue;
+    if (shape.getScaledValue() > 2) { k.strokeStyle = hues[n + 4]; trace(k, recent(past[n + 4], 3), box.x, box.across, box.half, box.reach, 6); }
+    else drawPicture(k, box, now.picture, now.place, hues[n + 4], hz <= 8 || rate.inTime());   // any quicker and a dot means nothing
+  }
+  ["adj_a", "adj_b"].forEach((side, i) => {
+    const from = c[side + "_from"].getScaledValue();
+    inAndOut(scopes[side], clear(scopes[side]), beside(from, 3), recent(past[10 + i], 3), hues[from], hues[10]);
+  });
+  const k = scopes.env, box = clear(k), both = c.env_rise.getScaledValue() + c.env_fall.getScaledValue(), cycling = !!c.env_cycle.getScaledValue();
+  write(k, !cycling ? "Once for each trigger" : both < 1 ? `${(1 / both).toFixed(1)} times a second` : `Once in ${both.toFixed(both < 10 ? 1 : 0)} s`);
+  if (envelope) drawPicture(k, box, envelope.picture, envelope.place, hues[7], !cycling || both > 0.12, 0);
+  // The follower: lit behind while its gate is on, with the gate's level across it.
+  const f = scopes.follow, room = clear(f), gates = recent(past[9], 3), step = room.across / gates.length, line = room.half - c.gate_at.getScaledValue() * room.reach;
+  f.fillStyle = "rgba(255,138,46,0.28)";
+  gates.forEach((on, i) => { if (on > 0.5) f.fillRect(room.x + i * step, room.half - room.reach, step + 0.5, room.reach); });
+  f.strokeStyle = "#ff8a2e"; f.lineWidth = 3; f.setLineDash([12, 9]); f.beginPath(); f.moveTo(room.x, line); f.lineTo(room.x + room.across, line); f.stroke(); f.setLineDash([]);
+  inAndOut(f, room, recent(heard, 3), recent(past[8], 3), hues[c.follow_from.getScaledValue()], hues[8]);
+  lamp.classList.toggle("lit", past[9].at(-1) > 0.5);
+}
+Lab.eachFrame(() => { draw(); drawSmall(); });
+
+Lab.fit(at("panel"), 24, 54);
+let heardAt = -1e9;
+Lab.sketch(c, (shown, peak) => {
+  out.hit(peak.out);
+  if (Math.max(...peak.in) > 0.001) heardAt = performance.now();
+  if (!shown.now) return;
+  const { loud, turned, places } = shown.now;
+  lfos = shown.lfos;
+  envelope = shown.envelope;
+  loud.forEach((v, k) => remember(past[k], [v]));
+  [...past.slice(4), heard].forEach((list, k) => remember(list, shown.moving.map(one => one[k])));
+  if (grid.show({ turned, places, silent: performance.now() - heardAt > 1500 })) works.show();
+  small.show(shown.moving.at(-1));
+}, { test: ["voice", "drums", "riff"] });
+
+// Something in the input from the start: the first press on the page plays the drums, as a browser allows no sound before one.
+// A press on the bar at the top picks something else, or nothing.
+window.addEventListener("pointerdown", e => {
+  begun = true;
+  if (!e.target.closest?.(".sketch-bar")) document.querySelector('[data-do="test-drums"]').click();
+}, { capture: true, once: true });
+</script>
+
+<!-- ===== SOUND ===== -->
+<script type="text/sound" id="sound">
+const CONTROLS = ["out_in", "echo_in", "filter_in", "freeze_in", "echo_time", "echo_repeats", "echo_spring", "cutoff", "resonance", "drive", "size", "pitch", "speed",
+  "lfo1_rate", "lfo1_skew", "lfo2_rate", "lfo2_skew", "env_rise", "env_fall", "env_curve", "follow_rise", "follow_fall", "gate_at", "adj_a_amount", "adj_a_offset", "adj_b_amount", "adj_b_offset"];
+const WAVE = [0, 1, 3, 5, 6], TRIGGERS = [4, 5, 6, 9, 10, 11];   // into Division, Lfo::Shape and Source
+
+function setup(lab, rate) { return { lab, all: lab.matrixMixer(), count: 0 }; }
+
+function process(s, c, input, output, n) {
+  const settings = [];
+  for (let col = 1; col <= 4; col++) for (let row = 1; row <= 4; row++) settings.push(c[`col${col}_row${row}`]);
+  for (let col = 1; col <= 4; col++) settings.push(c[`col${col}_source`]);
+  for (let row = 1; row <= 4; row++) settings.push(c[`row${row}_target`]);
+  for (const id of CONTROLS) settings.push(c[id]);
+  settings.push(c.filter_type, c.hold, s.lab.every(c, "lfo1_rate"), WAVE[c.lfo1_shape], s.lab.every(c, "lfo2_rate"), WAVE[c.lfo2_shape], TRIGGERS[c.env_from], c.env_cycle, c.follow_from, c.adj_a_from, c.adj_b_from, s.lab.every(c, "echo_time"));
+  // The small knobs: how far each, then what moves it. The movers start at Drift, the sound's fourth source.
+  for (const id of CONTROLS) settings.push(c[id + "_amt"]);
+  for (const id of CONTROLS) settings.push(c[id + "_by"] ? 3 + c[id + "_by"] : 0);
+  const { left, right, loud, turned, places, moving, lfos, envelope, entering } = s.all.run(input, settings);
+  output.left.set(left); output.right.set(right);
+  s.lab.show("now", { loud, turned, places });
+  // The lamps. moving is Drift, LFO 1, LFO 2, the envelope, the follower, its gate, Adjust A and B. The envelope, the follower and the gate rest at 0.
+  const lamp = s.lab.signal, [drift, lfo1, lfo2, env, follow, , adjA, adjB] = moving;
+  ["outs", "echo", "filter", "freeze"].forEach((id, k) => { lamp(id, "in", { level: entering[k] }); if (k) lamp(id, "out", { level: loud[k] }); });
+  lamp("drift", "out", drift); lamp("lfo1", "out", lfo1); lamp("lfo2", "out", lfo2); lamp("envelope", "out", env, 0); lamp("follower", "out", follow, 0); lamp("adj_a", "out", adjA); lamp("adj_b", "out", adjB);
+  lamp("follower", "in", { level: loud[c.follow_from] });
+  const low = k => (k >= 3 && k <= 5 ? 0 : -1), trigger = [0, 1, 2, 5, 6, 7][c.env_from];
+  if (c.env_cycle) lamp("envelope", "in", { level: 0 }); else lamp("envelope", "in", moving[trigger], low(trigger));
+  for (const x of ["a", "b"]) { const k = c[`adj_${x}_from`]; if (k < 4) lamp("adj_" + x, "in", { level: loud[k] }); else lamp("adj_" + x, "in", moving[k - 4], low(k - 4)); }
+  // The page draws about 30 times a second, so it gets every other reading since the last time, for one smooth line.
+  if (s.count++ % 2) s.lab.add("moving", [...moving, envelope.hears]);
+  s.lab.show("lfos", lfos);
+  s.lab.show("envelope", envelope);
+}
+</script>
+</body>
+</html>
