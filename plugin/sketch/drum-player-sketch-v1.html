@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Drum player sketch</title>
+<meta name="claude:search" content="A playable drum groove instrument, as a sketch. Kick, snare and hats each take their pattern from one of six beats, move from sparse to busy, and have their own accents and sound. It counts 16 bars, with a fill on bar 8 and another on bar 16, and has a Build button. Dark, with a blue, an orange and a green row of moving steps. A groovebox or pattern sequencer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#17181a;--well:#232528;--line:#4a4e54;--ink:#f1f1ee;--soft:#b9bcc0;--kick:#4a9ff5;--snare:#f5813f;--hats:#1fc7a2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;overflow-x:clip}
+main{max-width:1320px;margin:auto;padding:16px max(16px,2vw) 28px}
+button,select,.file{font:inherit;color:inherit;background:var(--well);border:2px solid var(--line);border-radius:7px;min-height:44px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,.file:focus-within{outline:3px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+h1{margin:0;font-size:26px;line-height:1.05;margin-right:auto}
+#play{min-width:120px;font-size:22px;font-weight:700;background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tempo{display:flex;align-items:center;gap:6px;font-size:18px}.tempo b{min-width:58px;text-align:center;font-size:22px;font-variant-numeric:tabular-nums}
+.tempo button{width:44px;font-size:22px}
+</style>
+<header>
+  <h1>Drum player</h1>
+  <div class="tempo"><button id="slower" aria-label="Slower">−</button><b id="bpm"></b><button id="faster" aria-label="Faster">+</button></div>
+  <button id="play">Play</button>
+</header>
+
+<style>
+#phrase{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px;margin:14px 0 6px}
+#phrase i{font-style:normal;text-align:center;height:38px;line-height:36px;border-radius:5px;background:var(--well);font-size:17px;border:1px solid transparent}
+#phrase i.special{border-color:var(--ink)}#phrase i.on{background:var(--ink);color:var(--bg);font-weight:700}
+#phrase i.gone{background:#3a3d42}
+#say{min-height:26px;font-size:18px;margin:0 0 10px}
+.moves{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.moves label{display:grid;gap:4px;font-size:16px;color:var(--soft)}.moves select{width:100%;padding:0 10px;font-size:17px;color:var(--ink)}
+.moves button{font-size:20px;font-weight:700;align-self:end;height:50px}.moves select{height:50px}
+.moves button.on{background:var(--ink);color:var(--bg)}
+@media(max-width:700px){.moves{grid-template-columns:1fr 1fr}#phrase{grid-template-columns:repeat(8,minmax(0,1fr))}}
+</style>
+<div id="phrase"></div>
+<p id="say" role="status"></p>
+<div class="moves">
+  <label>On bar 8<select id="on8"></select></label>
+  <label>On bar 16<select id="on16"></select></label>
+  <button id="fill">Fill next bar</button>
+  <button id="build">Build</button>
+</div>
+
+<style>
+h2{font-size:17px;font-weight:500;color:var(--soft);margin:0 0 6px}
+#beats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:18px}
+#beats button{padding:8px 10px;text-align:left;display:grid;gap:5px}
+#beats b{font-size:21px;line-height:1}#beats span{font-weight:400;font-size:16px;color:var(--soft);float:right;line-height:21px}
+#beats svg{width:100%;height:27px;display:block}
+#beats button.on{border-color:var(--ink)}
+</style>
+<h2 id="beatshead">Start from a whole beat</h2>
+<div id="beats"></div>
+
+<style>
+.row{display:grid;grid-template-columns:132px minmax(0,1fr) 210px 270px;gap:14px;padding:14px 0;border-top:1px solid var(--line);align-items:stretch}
+.row[data-g=kick]{--c:var(--kick)}.row[data-g=snare]{--c:var(--snare)}.row[data-g=hats]{--c:var(--hats)}
+.in{font-size:26px;font-weight:700;line-height:1.1}.in small{display:block;font-size:17px;font-weight:500;margin-top:4px}
+.in.on{background:var(--c);border-color:var(--c);color:#101113}
+.from{display:flex;gap:6px;align-items:center;margin-bottom:8px;font-size:16px;color:var(--soft);flex-wrap:wrap}
+.from button{width:46px;min-height:40px;font-size:18px;color:var(--ink)}.from button.on{background:var(--c);border-color:var(--c);color:#101113;font-weight:700}
+.coming{border-color:var(--ink)!important;border-style:dashed!important}
+.steps{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;height:92px}
+.steps div{position:relative;background:var(--well);border-radius:3px;overflow:hidden}.steps div:nth-child(4n+1){background:#30333a}
+.steps div.now{outline:2px solid var(--ink)}
+.steps u{position:absolute;bottom:0;background:var(--c);border-radius:2px}.steps u.second{background:none;border:3px solid var(--c)}
+.row.away .steps u{opacity:.35}
+.busy{display:flex;flex-direction:column}.ends{display:flex;justify-content:space-between;font-size:16px;color:var(--soft)}
+.stairs{flex:1;display:flex;gap:5px;align-items:flex-end;min-height:96px}
+.stairs button{flex:1;padding:0;border-width:2px}.stairs button.on{background:var(--c);border-color:var(--c)}
+.sound{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;align-content:space-between}
+.sound label{display:grid;font-size:16px}.sound label span{display:flex;justify-content:space-between}.sound em{font-style:normal;color:var(--soft)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:40px;background:none;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(var(--c),var(--c)) 0/var(--p,50%) 100% no-repeat var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:28px;margin-top:-10px;border-radius:5px;background:var(--ink)}
+input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:var(--line)}input[type=range]::-moz-range-progress{height:8px;border-radius:4px;background:var(--c)}
+input[type=range]::-moz-range-thumb{width:20px;height:28px;border:0;border-radius:5px;background:var(--ink)}
+@media(max-width:1040px){.row{grid-template-columns:110px minmax(0,1fr) 190px}.sound{grid-column:1/-1;grid-template-columns:repeat(4,1fr)}}
+@media(max-width:640px){.row{grid-template-columns:88px minmax(0,1fr)}.busy{grid-column:1/-1}.sound{grid-template-columns:1fr 1fr}.in{font-size:21px}.from button{width:40px}}
+</style>
+<div id="rows"></div>
+
+<style>
+footer{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;color:var(--soft);font-size:17px}
+footer p{margin:0;flex:1 1 380px}.file{display:inline-flex;align-items:center;padding:0 16px;color:var(--ink);position:relative}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+</style>
+<footer><p id="about"></p><label class="file">Open a beats file<input type="file" id="file" accept=".json,application/json"></label></footer>
+</main>
+<script>
+// The instrument's brain: a set of whole tracks in, one bar of hits at a time out. No sound, no page.
+// Rule: every pattern comes from a bar that is in the set. It only chooses, it never makes one up.
+const GROUPS = ["kick", "snare", "hats"];
+const LANES = { kick: ["kick"], snare: ["snare", "layer", "rim"], hats: ["hat", "open hat"] };
+
+// One beat of a set file, as { number, bpm, ladders, usual, fills }.
+//   ladders[group]  its two-bar patterns, sparse to busy: { hits: [bar 1, bar 2], count, times }
+//   usual[group]    the place in the ladder of the one the track plays most
+//   fills           whole-kit bars that break the pattern: { hits: { kick, snare, hats }, onLine, far }
+function readBeat(number, beat) {
+  const total = beat.bars;
+  if (!(total >= 1) || !(beat.bpm > 0) || !beat.clean) throw new Error(`Beat ${number} isn't one I can read`);
+  const bars = Array.from({ length: total }, () => ({ kick: [], snare: [], hats: [] }));
+  for (const group of GROUPS)
+    for (const lane of LANES[group])
+      for (const [at, late, level] of beat.clean[lane] ?? []) {
+        const bar = Math.floor((at - 1) / 16);
+        if (bar >= 0 && bar < total) bars[bar][group].push({ step: (at - 1) % 16, late, level, lane });
+      }
+  for (const bar of bars) for (const group of GROUPS) bar[group].sort((a, b) => a.step + a.late - b.step - b.late);
+
+  const name = hits => hits.map(h => `${h.lane[0]}${h.lane.length}:${h.step}`).join(" ");
+  const names = bars.map(bar => Object.fromEntries(GROUPS.map(g => [g, name(bar[g])])));
+  const full = bars.findIndex(bar => bar.kick.length && bar.snare.length && bar.hats.length);
+  const back = Math.max(0, full);
+
+  // Fills: a bar unlike the ones two before and two after it, in a track that then goes on as it was.
+  const steps = b => new Set(GROUPS.flatMap(g => bars[b][g].map(h => `${h.lane}:${h.step}`)));
+  const apart = (a, b) => { const x = steps(a), y = steps(b); return [...x].filter(s => !y.has(s)).length + [...y].filter(s => !x.has(s)).length; };
+  const whole = b => GROUPS.map(g => names[b][g]).join("/");
+  const often = new Map();
+  for (let b = 0; b < total; b++) often.set(whole(b), (often.get(whole(b)) ?? 0) + 1);
+  // Which bar of eight its sections start on: where drums most often come in or leave.
+  const starts = Array(8).fill(0);
+  const playing = b => GROUPS.map(g => (bars[b][g].length ? 1 : 0)).join("");
+  for (let b = 1; b < total; b++) if (playing(b) !== playing(b - 1)) starts[b % 8]++;
+  const phrase = Math.max(...starts) > 0 ? starts.indexOf(Math.max(...starts)) : back % 8;
+  const seen = new Set(), fills = [], isFill = new Set();
+  for (let b = 2; b < total; b++) {
+    const far = apart(b, b - 2);
+    const onLine = (b - phrase + 8) % 8 === 7;
+    const goesOn = b + 2 < total && apart(b - 2, b + 2) < far;
+    const key = whole(b);
+    if (far < 3 || often.get(key) > Math.max(2, total / 16) || GROUPS.every(g => !bars[b][g].length) || !(goesOn || onLine)) continue;
+    isFill.add(b);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    fills.push({ hits: bars[b], onLine, far });
+  }
+  const ladders = {}, usual = {};
+  for (const group of GROUPS) {
+    const found = new Map();
+    for (let b = back % 2; b + 1 < total; b += 2) {
+      if (isFill.has(b) || isFill.has(b + 1)) continue;
+      const pair = [bars[b][group], bars[b + 1][group]];
+      if (!pair[0].length && !pair[1].length) continue;
+      const key = `${names[b][group]}|${names[b + 1][group]}`;
+      const entry = found.get(key) ?? { hits: pair, count: pair[0].length + pair[1].length, times: 0 };
+      entry.times++;
+      found.set(key, entry);
+    }
+    if (!found.size) {   // a track of one bar, or one with this drum in a single odd bar
+      const b = bars.findIndex(bar => bar[group].length);
+      if (b >= 0) found.set("only", { hits: [bars[b][group], bars[b][group]], count: 2 * bars[b][group].length, times: 1 });
+    }
+    // One that comes round again is a pattern. One heard once is more likely a fill or a slip.
+    const all = [...found.values()], real = all.filter(p => p.times > 1);
+    let ladder = (real.length ? real : all).sort((a, b) => a.count - b.count || b.times - a.times);
+    const most = ladder.reduce((best, p) => (p.times > (best?.times ?? 0) ? p : best), null);
+    if (ladder.length > 6) {   // the commonest six, still sparse to busy
+      const kept = new Set([...ladder].sort((a, b) => b.times - a.times).slice(0, 6));
+      ladder = ladder.filter(p => kept.has(p));
+    }
+    ladders[group] = ladder;
+    usual[group] = Math.max(0, ladder.indexOf(most));
+  }
+
+  fills.sort((a, b) => b.onLine - a.onLine || b.far - a.far);
+  return { number, bpm: beat.bpm, total, ladders, usual, fills: fills.slice(0, 4).sort((a, b) => a.far - b.far) };
+}
+
+function readSet(file) {
+  if (!file || typeof file.beats !== "object") throw new Error("There are no beats in that file");
+  const beats = Object.keys(file.beats).filter(n => Number(n) > 0).sort((a, b) => a - b).slice(0, 8).map(n => readBeat(Number(n), file.beats[n]));
+  if (!beats.length) throw new Error("There are no beats in that file");
+  const knobs = Object.values(file.sound?.knobs ?? {}).reduce((n, part) => n + Object.keys(part).length, 0) + (file.sound?.master === undefined ? 0 : 1);
+  return { beats, kit: file.sound?.kit ?? null, knobs };
+}
+
+// Loud and soft: 0 makes every hit as loud as the loudest, 1 is the track's own, 2 doubles the difference.
+function accented(level, top, amount) {
+  return Math.max(8, Math.min(127, Math.round(top - (top - level) * amount)));
+}
+
+// What the player has asked for, and what is playing. Everything asked for lands on the next bar.
+class Performer {
+  constructor(set) {
+    this.set = set;
+    const at = Math.max(0, set.beats.findIndex(b => b.number === 9));
+    this.rows = {};
+    for (const group of GROUPS) this.rows[group] = { beat: at, busy: set.beats[at].usual[group], out: false, accents: 1 };
+    this.fillAt = { 8: null, 16: null };
+    const all = this.fills();
+    const own = all.filter(f => f.beat === at);
+    const from = own.length ? own : all;
+    if (from.length) { this.fillAt[8] = from[0].id; this.fillAt[16] = from.at(-1).id; }
+    this.start();
+  }
+  start() {
+    this.bar = 0;             // the next bar to be made up
+    this.fillNext = false;
+    this.building = null;     // { from, to }, in bars
+    this.buildAsked = false;
+  }
+  fills() {
+    return this.set.beats.flatMap((beat, b) => beat.fills.map((fill, i) => ({ id: `${b}:${i}`, beat: b, name: `Beat ${beat.number}, fill ${i + 1}`, fill })));
+  }
+  fill(id) { return this.fills().find(f => f.id === id) ?? null; }
+
+  takeBeat(group, beat) {
+    if (!this.set.beats[beat]?.ladders[group].length) return false;   // that track never has this drum
+    Object.assign(this.rows[group], { beat, busy: this.set.beats[beat].usual[group] });
+    return true;
+  }
+  build() {
+    if (this.building || this.buildAsked) { this.building = null; this.buildAsked = false; }
+    else this.buildAsked = true;
+  }
+
+  // Makes up the next bar: { number, place (1 to 16), rows, fill, building, hits: [{ at, lane, group, level }] }
+  next() {
+    const number = this.bar++;
+    const place = number % 16 + 1;
+    if (this.buildAsked) {
+      // It climbs to a bar line after 8 or 16, for two bars at least.
+      this.buildAsked = false;
+      let to = number + 2;
+      while (to % 8) to++;
+      this.building = { from: number, to };
+    }
+    if (this.building && number >= this.building.to) {
+      this.building = null;
+      for (const group of GROUPS) this.rows[group].out = false;   // everything lands on the 1
+    }
+    const climb = this.building && { left: this.building.to - number, how: (number - this.building.from + 1) / (this.building.to - this.building.from) };
+
+    let fill = null;
+    if (this.fillNext) fill = this.fill(this.fillAt[8]) ?? this.fill(this.fillAt[16]);
+    else if (place === 8 || place === 16) fill = this.fill(this.fillAt[place]);
+    if (climb && climb.left === 1) fill = this.fill(this.fillAt[16]) ?? fill;
+    this.fillNext = false;
+
+    const rows = {}, hits = [];
+    for (const group of GROUPS) {
+      const row = this.rows[group];
+      const ladder = this.set.beats[row.beat].ladders[group];
+      let busy = Math.min(row.busy, ladder.length - 1), out = row.out;
+      if (climb) {
+        if (group === "kick") out = true;
+        if (group === "hats") out = false;   // the hats carry it
+        if (group !== "kick") busy = Math.round(busy + (ladder.length - 1 - busy) * climb.how);
+      }
+      const from = fill ? fill.fill.hits[group] : ladder[busy]?.hits[number % 2] ?? [];
+      const top = Math.max(0, ...from.map(h => h.level));
+      const own = from.map(h => ({ at: h.step + h.late, step: h.step, lane: h.lane, group, level: accented(h.level, top, row.accents) }));
+      rows[group] = { beat: row.beat, busy, out, hits: own };
+      if (!out) hits.push(...own);
+    }
+    hits.sort((a, b) => a.at - b.at);
+    return { number, place, rows, fill: fill?.name ?? null, building: climb ? climb.left : 0, hits };
+  }
+}
+
+// Made-up tracks, in the same layout as a real set file, so the page treats them the same way.
+// A digit is how loud (9 loudest), a dot is nothing. Each pattern is two bars.
+function madeUp() {
+  const tracks = {
+    1: { bpm: 126, kick: ["9.........8.....|9.........8.....", "9......7..8.....|9.........8..7..", "9..7...7..8.....|9..7......8..7.."],
+      snare: ["....9.......9...|....9.......9...", "....9.......9..3|....9..3....9..."],
+      hat: ["..7...7...7...7.|..7...7...7...7.", "5.8.5.8.5.8.5.8.|5.8.5.8.5.8.5.8.", "638463846384638.|6384638463846384"], open: "",
+      fills: ["9..7..8.8.8.....|....9..5.5.79.99|6.8.6.8.........", "9.........8.8.88|....9.......9.79|638463846384...."] },
+    2: { bpm: 128, kick: ["9.......8.......|9.......8.......", "9......78.......|9......78.......", "9......78..6....|9......78..6..7."],
+      snare: ["....9.......9...|....9.......9...", "....9.......9...|....9..4.4..9..."],
+      hat: ["7...7...7...7...|7...7...7...7...", "7.5.7.5.7.5.7.5.|7.5.7.5.7.5.7.5.", "745375437453754.|7453754374537543"], open: "",
+      fills: ["9......7........|....9.....779999|7.5.7.5.7......."] },
+    7: { bpm: 124, kick: ["9.....8.........|9.....8...7.....", "9.....8...7.....|9..6..8...7.....", "9..6..8...7..6..|9..6..8.6.7..6.."],
+      snare: ["....9.......9...|....9.......9...", "....9....3..9...|....9....3..9.4."],
+      hat: ["..8...8...8...8.|..8...8...8...8.", "4.8.4.8.4.8.4.8.|4.8.4.8.4.834.8.", "4384438443844384|4384438443844384"], open: "",
+      fills: ["9.....8.9.8.....|....9.......9797|4.8.4.8.4.8.....", "9...............|....9..79..79.99|................"] },
+    9: { bpm: 128.6, kick: ["9.......8.......|9.........8.....", "9..7....8.......|9..7......8.....", "9..7....8..7..6.|9..7......8..7.."],
+      snare: ["....9.......9...|....9.......9...", "....9.......9...|....9..3....9..4"], rim: "..........6.....|..6.......6.....",
+      hat: ["8.5.8.5.8.5.8.5.|8.5.8.5.8.5.8.5.", "8646....8.4.8.86|8646.654.8468.46", "8646.6548.468.86|8646865484688486"], open: "................|..............7.",
+      fills: ["9..7....8.7.....|....9.......9.89|8646....8.......", "9..7..7.........|....9..7..7.9999|8646............", "9...............|....7.7.8.8.9999|8.8.8.8........."] },
+    11: { bpm: 130, kick: ["9..........8....|9..........8....", "9...7......8....|9.......7..8....", "9...7..6...8..6.|9...7...7..8..6."],
+      snare: ["....9.......9...|....9.......9...", "....9.......9...|....9.....5.9..."],
+      hat: ["8...8...8...8...|8...8...8...8...", "8.4684.68.4684.6|8.4684.68.4684.6", "8464846484648464|8464846484648466"], open: "......6.........|......6.......6.",
+      fills: ["9...7......8.8.8|....9..5..5.9.7.|8.4684.68......."] },
+    14: { bpm: 127, kick: ["9.....7.8.......|9.....7.8......."], snare: ["....9.......9...|....9.......9..."],
+      hat: ["7.4.7.4.7.4.7.4.|7.4.7.4.7.4.7.4.", "7443744374437443|7443744374437446"], open: "", fills: [] },
+  };
+  const beats = {};
+  for (const [number, t] of Object.entries(tracks)) {
+    const clean = { kick: [], snare: [], hat: [], "open hat": [], rim: [], layer: [] };
+    const put = (lane, bar, text) => [...(text ?? "")].forEach((c, s) => c !== "." && clean[lane].push([bar * 16 + s + 1, 0, Number(c) * 14]));
+    const two = (lane, bar, text) => { const [a, b] = (text || "|").split("|"); put(lane, bar, a); put(lane, bar + 1, b); };
+    const pick = (list, i) => list[Math.min(i, list.length - 1)];
+    // Eight sections of eight bars. What each drum does in it: nothing (-1), or which of its patterns.
+    const sections = [[1, -1, 0], [1, 0, 1], [0, 0, 1], [2, 1, 1], [-1, 0, 2], [1, 1, 2], [1, 0, 1], [0, 0, 0]];
+    sections.forEach(([k, s, h], n) => {
+      const fill = n > 0 && n < 7 && t.fills.length ? t.fills[(n - 1) % t.fills.length].split("|") : null;
+      const often = n < 4 || n > 5;
+      for (let i = 0; i < 8; i += 2) {
+        const bar = n * 8 + i;
+        const last = i === 6 && fill && often && n !== 0;
+        const lay = (lane, text) => { const [a, b] = text.split("|"); put(lane, bar, a); if (!last) put(lane, bar + 1, b); };
+        if (k >= 0) lay("kick", pick(t.kick, k));
+        if (s >= 0) lay("snare", pick(t.snare, s));
+        if (s >= 0 && t.rim) lay("rim", t.rim);
+        lay("hat", pick(t.hat, h));
+        if (h > 0 && t.open) lay("open hat", t.open);
+        if (last) ["kick", "snare", "hat"].forEach((lane, j) => put(lane, bar + 1, fill[j]));
+      }
+    });
+    beats[number] = { bpm: t.bpm, bars: 64, clean };
+  }
+  return { beats };
+}
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const NAMES = { kick: "Kick", snare: "Snare", hats: "Hats" };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const say = (e, text) => { if (e.textContent !== text) e.textContent = text; };
+
+let set, player, bpm, source = "made up";
+let now = null;                 // the bar that is sounding
+const sound = {};               // each drum's level, tune and decay, 0 to 100
+for (const g of GROUPS) sound[g] = { level: 80, tune: 50, decay: 50 };
+
+// ---- Sound: stand-ins for the drumlogue
+let ctx, out, squash, noise, metal;
+const ringing = {};
+function wake() {
+  if (ctx) return ctx.resume();
+  ctx = new AudioContext();
+  squash = ctx.createDynamicsCompressor();
+  squash.threshold.value = -10; squash.ratio.value = 4; squash.release.value = 0.12;
+  out = ctx.createGain(); out.gain.value = 0.8; out.connect(squash).connect(ctx.destination);
+  noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const n = noise.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+  metal = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const m = metal.getChannelData(0), f = [2050, 3041, 3697, 5229, 5404, 8011];
+  for (let i = 0; i < m.length; i++) { let v = 0; for (const hz of f) v += (i * hz / ctx.sampleRate) % 1 < 0.5 ? 1 : -1; m[i] = v / 9 + n[i] * 0.45; }
+  return ctx.resume();
+}
+function fade(t, level, seconds, attack = 0.0005) {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + seconds);
+  g.connect(out); return g;
+}
+function tone(t, from, to, sweep, level, seconds, type = "sine") {
+  const o = ctx.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + sweep);
+  o.connect(fade(t, level, seconds)); o.start(t); o.stop(t + seconds + 0.05);
+}
+function hiss(t, buffer, kind, hz, level, seconds, rate = 1, q = 0.7) {
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = fade(t, level, seconds);
+  s.buffer = buffer; s.loop = true; s.playbackRate.value = rate; f.type = kind; f.frequency.value = hz; f.Q.value = q;
+  s.connect(f).connect(g); s.start(t, Math.random() * 0.5); s.stop(t + seconds + 0.05); return g;
+}
+function strike(hit, t) {
+  const s = sound[hit.group], loud = (hit.level / 127) ** 1.6 * (s.level / 80) ** 1.5;
+  const pitch = 2 ** ((s.tune - 50) / 50), long = 3 ** ((s.decay - 50) / 50);
+  if (loud < 0.001) return;
+  if (hit.lane === "kick") { tone(t, 190 * pitch, 50 * pitch, 0.045, loud, 0.3 * long); hiss(t, noise, "lowpass", 2500, loud * 0.12, 0.012); }
+  if (hit.lane === "snare") { tone(t, 240 * pitch, 178 * pitch, 0.03, loud * 0.4, 0.11 * long, "triangle"); hiss(t, noise, "highpass", 1500 * pitch, loud * 0.42, 0.17 * long); }
+  if (hit.lane === "layer") tone(t, 150 * pitch, 120 * pitch, 0.03, loud * 0.5, 0.16 * long);
+  if (hit.lane === "rim") { tone(t, 840 * pitch, 800 * pitch, 0.01, loud * 0.4, 0.035 * long, "triangle"); hiss(t, noise, "bandpass", 2600 * pitch, loud * 0.4, 0.02 * long, 1, 2); }
+  if (hit.group === "hats") {
+    if (ringing.g) { ringing.g.gain.cancelScheduledValues(t); ringing.g.gain.setTargetAtTime(0.0001, t, 0.006); ringing.g = null; }
+    const open = hit.lane === "open hat";
+    const g = hiss(t, metal, "highpass", 7200, loud * 0.75, (open ? 0.3 : 0.045) * long, pitch);
+    if (open) ringing.g = g;
+  }
+}
+
+// ---- Time: each bar is made up just before it starts, so what you press lands on the next bar line
+let playing = false, timer, barAt = 0, planned = [], shown = -1;
+const stepTime = () => 60 / bpm / 4;
+function tick() {
+  const ahead = ctx.currentTime + 0.14;
+  while (barAt < ahead) {
+    const bar = player.next(), step = stepTime();
+    for (const hit of bar.hits) strike(hit, Math.max(ctx.currentTime, barAt + hit.at * step));
+    planned.push({ bar, at: barAt, step });
+    barAt += 16 * step;
+  }
+}
+async function start() {
+  await wake();
+  player.start(); planned = []; now = null; barAt = ctx.currentTime + 0.12; playing = true;
+  tick(); timer = setInterval(tick, 25); draw(); requestAnimationFrame(frame);
+}
+function stop() {
+  playing = false; clearInterval(timer); planned = []; now = null; shown = -1; player.start();
+  for (const g of GROUPS) for (const c of parts[g].steps.children) c.classList.remove("now");
+  // What is already on its way goes with the old output
+  const old = out, to = ctx.createGain(); old.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
+  to.gain.value = 0.8; to.connect(squash); out = to; setTimeout(() => old.disconnect(), 400);
+  draw();
+}
+function frame() {
+  if (!playing) return;
+  const t = ctx.currentTime - (ctx.outputLatency || 0);
+  while (planned.length && t >= planned[0].at) { now = planned.shift(); draw(); }
+  const step = now ? Math.min(15, Math.floor((t - now.at) / now.step)) : -1;
+  if (step !== shown) { shown = step; for (const g of GROUPS) [...parts[g].steps.children].forEach((c, i) => c.classList.toggle("now", i === step)); }
+  requestAnimationFrame(frame);
+}
+
+// ---- The page
+const parts = {};
+for (const g of GROUPS) {
+  const row = el("section", "row"); row.dataset.g = g;
+  const into = el("button", "in"); into.id = g; into.append(NAMES[g], el("small"));
+  into.onclick = () => { player.rows[g].out = !player.rows[g].out; draw(); };
+  const mid = el("div"), from = el("div", "from"), steps = el("div", "steps");
+  steps.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 16; i++) steps.append(el("div"));
+  mid.append(from, steps);
+  const busy = el("div", "busy"), stairs = el("div", "stairs"), ends = el("div", "ends");
+  ends.append(el("span", "", "Sparse"), el("span", "", "Busy")); busy.append(stairs, ends);
+  const box = el("div", "sound"), sliders = {};
+  for (const [key, name] of [["accents", "Accents"], ["level", "Level"], ["tune", "Tune"], ["decay", "Decay"]]) {
+    const label = el("label"), top = el("span"), value = el("em"), input = el("input");
+    input.type = "range"; input.min = 0; input.max = 100; input.id = `${g}-${key}`;
+    top.append(name, value); label.append(top, input); box.append(label);
+    input.oninput = () => { if (key === "accents") player.rows[g].accents = input.value / 50; else sound[g][key] = Number(input.value); drawSliders(g); };
+    input.ondblclick = () => { input.value = key === "level" ? 80 : 50; input.oninput(); };
+    sliders[key] = { input, value };
+  }
+  row.append(into, mid, busy, box); $("rows").append(row);
+  parts[g] = { row, into, from, steps, stairs, sliders };
+}
+for (let i = 1; i <= 16; i++) $("phrase").append(el("i", i % 8 ? "" : "special", i));
+
+function drawSliders(g) {
+  const values = { accents: player.rows[g].accents * 50, ...sound[g] };
+  for (const [key, { input, value }] of Object.entries(parts[g].sliders)) {
+    input.value = values[key]; input.style.setProperty("--p", `${values[key]}%`);
+    const v = Math.round(values[key]);
+    say(value, key === "accents" ? (v < 3 ? "all even" : v < 47 ? "softer" : v <= 53 ? "own" : "stronger") : String(v));
+  }
+}
+
+function make() {   // what depends on which beats there are
+  $("beats").replaceChildren(...set.beats.map((beat, i) => {
+    const b = el("button"), top = el("div"), tempo = el("span", "", `${Math.round(beat.bpm)} bpm`);
+    top.append(tempo, el("b", "", `Beat ${beat.number}`));
+    const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 64 15"); svg.setAttribute("preserveAspectRatio", "none"); svg.setAttribute("aria-hidden", "true");
+    GROUPS.forEach((g, y) => (beat.ladders[g][beat.usual[g]]?.hits[0] ?? []).forEach(h => {
+      const r = document.createElementNS(NS, "rect");
+      for (const [k, v] of Object.entries({ x: h.step * 4 + 0.4, y: y * 5 + 0.6, width: 3.2, height: 3.8 })) r.setAttribute(k, v);
+      r.style.fill = `var(--${g})`; r.style.opacity = 0.35 + 0.65 * h.level / 127; svg.append(r);
+    }));
+    b.append(top, svg);
+    b.onclick = () => { for (const g of GROUPS) player.takeBeat(g, i); draw(); };
+    return b;
+  }));
+  for (const g of GROUPS) parts[g].from.replaceChildren(el("span", "", "From beat"), ...set.beats.map((beat, i) => {
+    const b = el("button", "", beat.number); b.setAttribute("aria-label", `${NAMES[g]} from beat ${beat.number}`);
+    b.onclick = () => { if (!player.takeBeat(g, i)) note(`Beat ${beat.number} has no ${NAMES[g].toLowerCase()}`); draw(); };
+    return b;
+  }));
+  for (const at of [8, 16]) {
+    const list = $(`on${at}`);
+    list.replaceChildren(new Option("No fill", ""), ...player.fills().map(f => new Option(f.name, f.id)));
+    list.value = player.fillAt[at] ?? "";
+    list.onchange = () => { player.fillAt[at] = list.value || null; };
+  }
+  say($("about"), source === "made up"
+    ? "These six beats are made up, and the sounds are stand-ins. Your real beats open from the button here. The file stays on your computer."
+    : `${set.beats.length} beats from ${source}${set.kit ? `, made for kit ${set.kit} with ${set.knobs} knob settings, the same for every beat` : ""}. The sounds here are stand-ins, not the drumlogue.`);
+}
+
+let noted = "", notedUntil = 0;
+function note(text) { noted = text; notedUntil = performance.now() + 2500; setTimeout(draw, 2600); }
+
+const drawn = {};
+function draw() {
+  say($("play"), playing ? "Stop" : "Play");
+  say($("bpm"), String(Math.round(bpm * 10) / 10));
+  [...$("phrase").children].forEach((c, i) => { c.classList.toggle("on", now?.bar.place === i + 1); c.classList.toggle("gone", !!now && i + 1 < now.bar.place); });
+  const bar = now?.bar;
+  say($("say"), performance.now() < notedUntil ? noted : !playing ? "Press play, then change anything while it runs"
+    : bar?.building ? `Building. Everything lands in ${bar.building} bar${bar.building > 1 ? "s" : ""}`
+    : player.buildAsked ? "The build starts on the next bar"
+    : bar?.fill ? `${bar.fill}` : player.fillNext ? "Fill on the next bar" : `Bar ${bar?.place ?? 1} of 16. Changes land on the next bar`);
+  $("fill").classList.toggle("on", player.fillNext); $("build").classList.toggle("on", !!bar?.building || player.buildAsked);
+  say($("build"), bar?.building ? "Stop the build" : player.buildAsked ? "Build next bar" : "Build");
+  [...$("beats").children].forEach((b, i) => b.classList.toggle("on", GROUPS.every(g => player.rows[g].beat === i)));
+  for (const g of GROUPS) {
+    const asked = player.rows[g], p = parts[g], is = bar?.rows[g] ?? { beat: asked.beat, busy: asked.busy, out: asked.out };
+    const built = !!bar?.building;
+    p.into.classList.toggle("on", !is.out); p.into.classList.toggle("coming", !built && is.out !== asked.out);
+    p.into.setAttribute("aria-pressed", String(!asked.out));
+    say(p.into.lastChild, built && g === "kick" ? "back on the 1" : is.out === asked.out ? (is.out ? "out" : "in") : asked.out ? "out next bar" : "in next bar");
+    p.row.classList.toggle("away", is.out);
+    [...p.from.querySelectorAll("button")].forEach((b, i) => { b.classList.toggle("on", i === is.beat); b.classList.toggle("coming", i === asked.beat && i !== is.beat); });
+    const ladder = set.beats[asked.beat].ladders[g];
+    const key = `${asked.beat}/${ladder.length}`;
+    if (drawn[g] !== key) {
+      drawn[g] = key;
+      p.stairs.replaceChildren(...ladder.map((step, i) => {
+        const b = el("button"); b.style.height = `${ladder.length < 2 ? 60 : 40 + 60 * i / (ladder.length - 1)}%`;
+        b.setAttribute("aria-label", `${NAMES[g]} pattern ${i + 1} of ${ladder.length}, sparse to busy`);
+        b.onclick = () => { player.rows[g].busy = i; draw(); };
+        return b;
+      }));
+    }
+    const same = is.beat === asked.beat;
+    [...p.stairs.children].forEach((b, i) => { b.classList.toggle("on", same && i === is.busy); b.classList.toggle("coming", !built && i === asked.busy && !(same && i === is.busy)); });
+    const hits = bar ? bar.rows[g].hits : (ladder[asked.busy]?.hits[0] ?? []);
+    [...p.steps.children].forEach((cell, s) => {
+      const here = hits.filter(h => h.step === s);
+      cell.replaceChildren(...here.map((h, i) => {
+        const u = el("u", h.lane === LANES[g][0] ? "" : "second");
+        u.style.cssText = `height:${Math.max(8, h.level / 1.27)}%;left:${100 * i / here.length}%;width:${100 / here.length}%`; return u;
+      }));
+    });
+    drawSliders(g);
+  }
+}
+
+function use(file, from) {
+  const next = readSet(file);
+  if (playing) stop();
+  set = next; source = from; player = new Performer(set); bpm = set.beats[player.rows.kick.beat].bpm;
+  for (const g of GROUPS) drawn[g] = null;
+  make(); draw();
+}
+$("play").onclick = () => (playing ? stop() : start());
+const faster = by => { bpm = Math.min(180, Math.max(60, Math.round((bpm + by) * 10) / 10)); draw(); };
+$("slower").onclick = () => faster(-1); $("faster").onclick = () => faster(1);
+$("fill").onclick = () => { if (!player.fillAt[8] && !player.fillAt[16]) note("Choose a fill for bar 8 or bar 16 first"); else player.fillNext = !player.fillNext; draw(); };
+$("build").onclick = () => { player.build(); draw(); };
+$("file").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try { use(JSON.parse(await f.text()), f.name); note(`Opened ${f.name}`); draw(); }
+  catch (why) { note(why instanceof SyntaxError ? "That isn't a beats file" : why.message); draw(); }
+};
+addEventListener("keydown", e => { if (e.code === "Space" && !/SELECT|INPUT/.test(e.target.tagName)) { e.preventDefault(); $("play").click(); } });
+use(madeUp(), "made up");
+globalThis.sketch = { get player() { return player; }, get now() { return now; } };
+}
+</script>
+</body>
+</html>
