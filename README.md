@@ -1,73 +1,86 @@
-# drumlogue
+# drumlogue tools
 
-Plays and controls a Korg drumlogue from the computer, over USB.
+**Run a Korg drumlogue from a computer: its kits, its knobs, every hit, and synths of your own inside it.**
 
-## Set up the drumlogue, once
+The idea is to capture what makes a real beat work, then have the drumlogue play it. Not a sample of it: the
+pattern, how hard each hit is, and how the parts come and go over a whole track. The computer sets up the
+drumlogue's own analogue and digital drums and plays them over USB. We call the captured numbers the beat's DNA.
+
+It is made by a person and Claude working together: one listens and decides, the other writes the code, plays the
+machine and measures what comes back.
+
+## Where it's at
+
+| | |
+|---|---|
+| **Playing it over USB** | Works. Every drum, a level for each hit, kit changes and knobs |
+| **Playing captured beats** | Works. Follows a track's structure, switches beats on the bar, drops drums out and in |
+| **Keeping time** | Measured: hits land 6 to 7.5 ms after they are sent, steady to about 0.4 ms. It sends MIDI clock too |
+| **Knowing the machine** | All 64 factory kits measured, and part of the kit file format worked out |
+| **Snap** | Works. A small synth of our own that runs on the drumlogue and adds attack to its analogue drums |
+| **Matching a drum's sound to a recording** | Early. Matching by numbers alone went too far, and an ear still does it better |
+| **Capturing beats** | **Not complete here.** The first stage, which finds the hits in a track, isn't in this repo yet |
+
+So today you can play and control a drumlogue with it, play beats you write as numbers, and use what was measured.
+You can't yet feed it a track and get a beat out. One plain example beat is included. The captured ones aren't.
+
+## Where it's going
+
+1. **The whole capture, in the open.** A track goes in, and a beat comes out with nothing fixed by hand.
+2. **The sound as well as the beat.** The same numbers set the drumlogue's knobs and mix, and shape our own synths
+   layered on its analogue drums.
+3. **An instrument to play live.** The kick from one beat, the snare from another, sparse to busy, fills and song
+   sections, from a grid of pads. A plugin that does the first part of this is being tried now, and isn't here yet.
+4. **Kits of our own,** made on the drumlogue in the spirit of classic drum machines.
+
+The part that decides what to play knows nothing about the drumlogue, so one day it could drive something else.
+
+## Try it
+
+You need a drumlogue, a USB cable from its **TO HOST** port, and Python 3. It has been used on a Mac, with drumlogue
+system 1.3.0. Linux should work, but hasn't been tried with this version.
+
+**Save anything you're working on first.** Most of these load factory kit D13, and that drops unsaved changes on the
+drumlogue. Nothing here saves over your kits or programs.
+
+**Set up the drumlogue, once:**
 
 1. Hold SHIFT and press LIVE, for GLOBAL.
 2. Button 7, MIDI ROUTING: set CH to `1-12`.
 3. Button 8, MIDI RX: turn PRG CHG, CC and TRANSP on.
 4. Press LIVE to leave. It saves by itself.
 
-## Use
+**Then:**
 
+    git clone https://github.com/thegdyne/drumlogue-tools
+    cd drumlogue-tools
     ./drumlogue drums               every drum: quiet, medium, loud
-    ./drumlogue hit BD 100          one drum, level 1 to 127
-    ./drumlogue loop CH             one drum over and over, to set its sound
-    ./drumlogue loop BD --every 4 --with MULTI --swap 2
-                                    two drums together, the second off and on every two bars
-    ./drumlogue beat --bpm 126      a plain test beat
-    ./drumlogue groove              the beats and their tempos
-    ./drumlogue groove 2            play one, round and round, until Ctrl-C
-    ./drumlogue play 2              a beat that looks after itself, until ./drumlogue stop
-    ./drumlogue busy 4              while it plays: 1 sparse, 3 as measured, 5 busy, from the next bar
-    ./drumlogue accent off          while it plays: hat levels as measured, not pulled apart (on, as it starts)
-    ./drumlogue lock off            while it plays: let the hats vary (on, as it starts: the same every bar)
-    ./drumlogue compare FILE 1 2    saved sounds in turn on the same bars, until ./drumlogue stop
-    ./drumlogue knobs BD            what can be turned
-    ./drumlogue turn BD decay 64    turn it
-    ./drumlogue stop                silence
-    ./drumlogue kit A02             load a program and its kit
-    ./drumlogue measure A01 D16     record and measure every part of each, on the M6 (input 5)
-                                    (--only MULTI redoes one part)
+    ./drumlogue beat                a plain test beat
+    ./drumlogue play 1              the example beat, until you stop it
+    ./drumlogue stop                from another terminal
+    ./drumlogue turn BD decay 64    turn a knob
 
-It uses the same MIDI tools as rig-ctl, in `~/.venvs/midi`, and sets them up if they aren't there.
+The first one sets up the MIDI tools it needs, which takes a minute.
 
-`kit.json` says which drums play the kick, snare, hat and open hat (`"snare": ["SD", "CP"]` would add the clap), and which kit is the
-reference. `drums`, `hit`,
-`loop`, `beat`, `groove` and `play` load the reference kit first, if one is named. `--kit B11` before the command loads
-another, and `--as-is` loads nothing, so that turned knobs stay turned. `python3 tools/choose.py` ranks the kits.
+`groove`, `set` and `compare` record the drumlogue first, to check that every drum is heard. They expect a MOTU M6
+with the drumlogue on input 5. Without one, add `--unchecked` to the end.
 
-`dna/` holds beats, as numbers. `dna/example.json` is a plain one to start with. Your own go in `dna/private/`,
-which git leaves alone. `tools/make_dna.py` makes one from a folder of measured grooves, and says
-what is in it.
+## What's inside
 
-`play` keeps the kick and snare as measured. The smaller hits are the same every bar, or with `lock off` they
-vary, using only hits from the beat's own bars. `hits.py` decides what plays, and knows nothing about the drumlogue.
+| | |
+|---|---|
+| [docs/USING.md](docs/USING.md) | Every command, and what each file is for |
+| [docs/MEASURED.md](docs/MEASURED.md) | The kits, the timing, and what happens when you change kits while playing |
+| [docs/KIT-FILES.md](docs/KIT-FILES.md) | What is known of the kit and program files |
+| [docs/REFERENCE.md](docs/REFERENCE.md) | What can be programmed on a drumlogue, and how |
+| [docs/MANUAL-NOTES.md](docs/MANUAL-NOTES.md) | The manual, in short |
+| [docs/CLOCK.md](docs/CLOCK.md) | Checking the clock, and lining up another instrument |
+| [units/](units/README.md) | Snap: what it does, building it and loading it |
 
-While a beat plays (`set`, `groove`, `play`, `beat`, `compare`), MIDI clock goes out of a port of its own called
-`drumlogue clock`, for another instrument or program to follow: 24 ticks a quarter note, one beat of them before bar 1,
-so the drums start a beat after they are asked, then Start, Song Position before each later bar line, and Stop.
-Bars are counted as 4/4. `tools/ticks.py` records it and checks it. macOS and Linux only.
+The docs are working notes, so some are rough, and they mention the gear they were made with.
 
-`./drumlogue set FILE 9` plays a set of long beats with one sound, from a file holding `sound` (kit, knobs,
-master) and `beats`. While it plays: `next 11` changes beat at the next bar, `out hats` / `in hats` (also `kick`,
-`snare`, `all`) drop drums and bring them back, `stop` ends it. The tempo is the first beat's own and stays when you
-switch; `tempo 130` changes it. A beat starts at its first bar with kick, snare
-and hats; `--top` starts the first one at its beginning.
+## Licence
 
-`tools/structure.py` makes the long version of a whole track from its measured hits: cleaned, on the grid.
-
-`map.json` holds every note and CC number, from [midi.guide](https://midi.guide/d/korg/drumlogue/) (CC BY-SA 4.0),
-and is the only place they are written. The rest is MIT.
-
-`docs/kits.json` holds how loud (dB), how bright (Hz, and the share above 6 kHz) and how long (seconds) every
-part of each program is at levels 30, 80 and 127. The recordings are in `~/Downloads/drumlogue-sounds`.
-
-`compare` and `groove` first record the beat once and confirm that every drum of it is heard
-(`tools/heard.py`). If one isn't, nothing is played. A beat that has passed isn't checked again. `--unchecked`
-skips it, for anyone with no way to record. Two drums can silence each other: on some kits SD and HT struck
-together make no sound at all.
-
-Tests, with no drumlogue needed: `~/.venvs/midi/bin/python tests/test_drumlogue.py` (with plain `python3` the
-listening tests are skipped).
+MIT, but for `map.json`, which holds every note and control number from
+[midi.guide](https://midi.guide/d/korg/drumlogue/) (CC BY-SA 4.0). Other parts used are in
+[THIRD-PARTY.md](THIRD-PARTY.md). Not made or endorsed by Korg.
