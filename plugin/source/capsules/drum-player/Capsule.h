@@ -3,6 +3,7 @@
 #include "BeatFile.h"
 #include "OutputGain.h"
 #include "Parameters.h"
+#include "Pads.h"
 #include "Player.h"
 #include <atomic>
 #include <optional>
@@ -76,10 +77,19 @@ public:
     void process (float* left, float* right, int samples, const Settings& settings) noexcept
     {
         gain.process (left, right, left, right, samples, settings.gainDb);
-        player.run (time, settings.asked, samples);
+        auto asked = settings.asked;
+        press (asked);
+        player.run (time, asked, samples);
         letGo = { settings.asked.fillNow, settings.asked.build };
         landed = player.takeLanding() || landed;
         show();
+    }
+
+    // A pad of the Launchpad (Pads.h), on any channel: Bitwig puts a track's notes on channel 1.
+    void noteIn (int note, int velocity) noexcept
+    {
+        if (velocity > 0 && pressedCount < pressed.size())
+            pressed[pressedCount++] = note;
     }
 
     // Lets go of the two buttons, and brings the drums back in on the panel when a build has.
@@ -90,6 +100,20 @@ public:
             out (param::fillNow, 0.0f);
         if (letGo[1])
             out (param::build, 0.0f);
+        for (std::size_t row = 0; row < 3; ++row)
+        {
+            static constexpr std::array beatOf { &param::kickBeat, &param::snareBeat, &param::hatsBeat };
+            static constexpr std::array busyOf { &param::kickBusy, &param::snareBusy, &param::hatsBusy };
+            static constexpr std::array outOf { &param::kickOut, &param::snareOut, &param::hatsOut };
+            auto& move = moved[row];
+            if (move.beat >= 0)
+                out (*beatOf[row], static_cast<float> (move.beat));
+            if (move.busy >= 0)
+                out (*busyOf[row], static_cast<float> (move.busy));
+            if (move.out >= 0)
+                out (*outOf[row], static_cast<float> (move.out));
+            move = {};
+        }
         if (std::exchange (landed, false))
             for (const auto* p : { &param::kickOut, &param::snareOut, &param::hatsOut })
                 out (*p, 0.0f);
@@ -115,6 +139,51 @@ public:
 
 private:
     static constexpr std::size_t beatWords = 9;
+
+    // What the pads have changed since the last takeMoves, or -1: the panel and the project follow.
+    struct Moved
+    {
+        int beat = -1, busy = -1, out = -1;
+    };
+
+    void press (Player::Asked& asked) noexcept
+    {
+        if (set.state == Set::ready)
+            for (std::size_t i = 0; i < pressedCount; ++i)
+            {
+                const auto pad = pads::read (pressed[i]);
+                if (pad.does == pads::Does::fill)
+                    asked.fillNow = true;
+                if (pad.does == pads::Does::build)
+                    asked.build = true;
+                for (int row = 0; row < 3; ++row)
+                    if (pad.row == row || pad.row == pads::everyRow)
+                        turn (asked, row, pad);
+            }
+        pressedCount = 0;
+    }
+
+    void turn (Player::Asked& asked, int which, const pads::Pad& pad) noexcept
+    {
+        const auto row = static_cast<std::size_t> (which);
+        auto& wanted = asked.rows[row];
+        auto& move = moved[row];
+        const auto patterns = [&] (int beat) { return static_cast<int> (set.beats[static_cast<std::size_t> (beat)].ladders[row].size()); };
+        const auto last = static_cast<int> (set.beats.size()) - 1;
+        if (pad.does == pads::Does::beat && pad.column <= last && patterns (pad.column) > 0)   // a beat without this drum is left alone
+        {
+            move.beat = wanted.beat = pad.column;
+            move.busy = wanted.busy = 0;
+        }
+        // Six pads over however many patterns there are: the first is always the sparsest and the last the busiest.
+        if (const auto n = patterns (std::clamp (wanted.beat, 0, last)); pad.does == pads::Does::busy && n > 0)
+            move.busy = wanted.busy = 1 + static_cast<int> (std::lround (pad.column * (n - 1) / 5.0));
+        if (pad.does == pads::Does::inOrOut)
+        {
+            wanted.out = ! wanted.out;
+            move.out = wanted.out ? 1 : 0;
+        }
+    }
 
     template <typename Value>
     static void put (std::atomic<float>& to, Value value) noexcept { to.store (static_cast<float> (value), std::memory_order_relaxed); }
@@ -191,6 +260,9 @@ private:
     Player player;
     engine::HostTime time;
     std::array<bool, 2> letGo {};
+    std::array<int, 32> pressed {};      // the notes of this block
+    std::size_t pressedCount = 0;
+    std::array<Moved, 3> moved {};
     bool landed = false;
     std::optional<unsigned> shownPlan;
     std::array<std::atomic<float>, 22> now {};

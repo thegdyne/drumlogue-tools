@@ -186,6 +186,7 @@ namespace
 //                                                  controls the capsule moves itself
 //   void sendMidi (out)                            calls out (sample, bytes, how many) after each process, for the
 //                                                  MIDI it plays. What came in is then not passed on
+//   void noteIn (note, velocity)                   each note that comes in, before each process; velocity 0 is let go
 //   void live (out)                                calls out (name, span of floats) for its page
 //   void saveData (std::vector<std::uint8_t>&) const   its own data, saved with the project after the
 //                                                  parameters (engine/StateData.h): on the message thread
@@ -214,6 +215,8 @@ template <typename C>
 concept MovesControls = requires (C& c) { c.takeMoves ([] (const auto&, float) {}); };
 template <typename C>
 concept SendsMidi = requires (C& c) { c.sendMidi ([] (int, const std::uint8_t*, int) {}); };
+template <typename C>
+concept TakesNotes = requires (C& c) { c.noteIn (60, 100); };
 template <typename C>
 concept ShowsLive = requires (C& c) { c.live ([] (const char*, std::span<const float>) {}); };
 template <typename C>
@@ -368,6 +371,20 @@ void passMoves (C& c, Set&& set) noexcept
         c.takeMoves (set);
     else
         juce::ignoreUnused (c, set);
+}
+
+template <typename C>
+void passNotes (C& c, const juce::MidiBuffer& midi) noexcept
+{
+    if constexpr (TakesNotes<C>)
+    {
+        // Raw bytes, so nothing is built or allocated.
+        for (const auto meta : midi)
+            if (meta.numBytes >= 3 && ((meta.data[0] & 0xf0) == 0x90 || (meta.data[0] & 0xf0) == 0x80))
+                c.noteIn (meta.data[1] & 0x7f, (meta.data[0] & 0xf0) == 0x90 ? meta.data[2] & 0x7f : 0);
+    }
+    else
+        juce::ignoreUnused (c, midi);
 }
 
 // `midi` is what the host gets back: only what the capsule sends, or nothing from one that is bypassed.
@@ -769,6 +786,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
     passTempo (dsp, getPlayHead());
     passHostTime (dsp, getPlayHead());
+    passNotes (dsp, midi);
     dsp.process (left, right, samples, capsule::Capsule::read (getter()));
     passMidiOut (dsp, midi, samples, false);
 #ifdef PLUGIN_DEBUG_LOG

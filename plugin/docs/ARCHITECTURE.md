@@ -59,7 +59,8 @@ A capsule can have more than `read`, `prepare` and `process`; the list is in a c
 cycle), each part only if the host gave it; the library's `Clock.h` takes it from there. One with
 `takeMoves` is asked after each `process` which parameters it wants set, and the plugin sets them
 as it does for a CC. One with `sendMidi` plays MIDI: it is asked after each `process` for its messages, which are all the
-host gets back; what came in isn't passed on. The plugin needs `NEEDS_MIDI_OUTPUT TRUE` in CMakeLists.txt. One with `saveData` and `loadData` keeps data of its own with the project
+host gets back; what came in isn't passed on. The plugin needs `NEEDS_MIDI_OUTPUT TRUE` in CMakeLists.txt. One with
+`noteIn` is given each note that comes in, before each `process`. One with `saveData` and `loadData` keeps data of its own with the project
 (see State).
 
 ## State
