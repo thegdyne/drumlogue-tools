@@ -1,0 +1,10 @@
+{
+  "kick": ["BD"],
+  "snare": ["SD"],
+  "hat": ["CH"],
+  "open hat": ["OH"],
+  "layer": ["LT"],
+  "rim": ["RS"],
+  "reference": "D13",
+  "reference chosen by ear": false
+}

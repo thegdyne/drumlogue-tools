@@ -1,0 +1,11 @@
+#!/bin/bash
+set -e
+here="$(cd "$(dirname "$0")" && pwd)"
+python="${RIG_PYTHON:-$HOME/.venvs/midi/bin/python}"
+if ! "$python" -c 'import rtmidi, numpy, scipy, sounddevice' 2>/dev/null; then
+  echo "Setting up the MIDI tools, once only..."
+  python3 -m venv "$HOME/.venvs/midi"
+  "$HOME/.venvs/midi/bin/pip" install -q mido python-rtmidi numpy scipy sounddevice
+  python="$HOME/.venvs/midi/bin/python"
+fi
+exec "$python" "$here/drumlogue.py" "$@"

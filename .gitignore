@@ -1,0 +1,5 @@
+__pycache__/
+.DS_Store
+dna/private/
+live/
+settings.json
