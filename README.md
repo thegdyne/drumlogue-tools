@@ -22,7 +22,7 @@ machine and measures what comes back.
 | **Capturing beats** | **Not complete here.** The first stage, which finds the hits in a track, isn't in this repo yet |
 
 So today you can play and control a drumlogue with it, play beats you write as numbers, and use what was measured.
-You can't yet feed it a track and get a beat out. One plain example beat is included. The captured ones aren't.
+You can't yet feed it a track and get a beat out. Two plain example beats are included. The captured ones aren't.
 
 ## Where it's going
 
@@ -56,7 +56,7 @@ drumlogue. Nothing here saves over your kits or programs.
     cd drumlogue-tools
     ./drumlogue drums               every drum: quiet, medium, loud
     ./drumlogue beat                a plain test beat
-    ./drumlogue play 1              the example beat, until you stop it
+    ./drumlogue play 1              an example beat, until you stop it
     ./drumlogue stop                from another terminal
     ./drumlogue turn BD decay 64    turn a knob
 
