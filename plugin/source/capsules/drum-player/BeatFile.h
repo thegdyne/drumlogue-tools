@@ -2,6 +2,10 @@
 
 #include "DrumlogueMap.h"
 #include <algorithm>
+#include <array>
+#include <map>
+#include <set>
+#include <string>
 #include <juce_core/juce_core.h>
 #include <vector>
 
@@ -16,6 +20,14 @@ struct Hit
 {
     double step = 0.0;   // sixteenths from its bar's line; early ones are below 0
     int part = 0, level = 0, group = 0;
+    int grid = 0;        // its step, 0 to 15, wherever in it it falls
+};
+
+// Two bars of one group, as the track plays them.
+struct Pattern
+{
+    std::array<int, 2> bars {};   // which of the beat's bars
+    int count = 0, times = 0;     // hits in the two, and how often the track plays them
 };
 
 struct Beat
@@ -23,29 +35,34 @@ struct Beat
     int number = 0;
     double bpm = 0.0;                       // its own
     std::vector<std::vector<Hit>> bars;     // each in time order
-    int back = 0;                           // the first bar with kick, snare and hats: where it starts, and returns to
-
-    // Its bar, so many bars after it came in.
-    int barAfter (long passed) const noexcept
-    {
-        const auto round = static_cast<long> (bars.size()) - back;
-        return back + static_cast<int> (((passed % round) + round) % round);
-    }
+    // What it offers (Patterns.h). Every one is a bar of the track.
+    std::array<std::vector<Pattern>, 3> ladders;   // kick, snare, hats: from sparse to busy
+    std::array<int, 3> usual {};                   // the place in each of what the track plays most
+    std::vector<int> fills;                        // bars that break the pattern, from small to big
 };
 
 struct Set
 {
     enum State { ready, noFile, unreadable, noBeat };
     struct Turn { int channel, cc, value; };
-    static constexpr std::size_t most = 8;   // beats; a file's others are left out
+    static constexpr std::size_t most = 8;        // beats; a file's others are left out
+    static constexpr std::size_t mostFills = 22;  // as many as the fill controls can name
 
     State state = noFile;
     int program = -1;
     std::vector<Turn> turns;    // the knobs, in the file's order, then the master volume
     std::vector<Beat> beats;    // in the order of their numbers
+    struct Fill { int beat, bar; };
+    std::vector<Fill> fills;    // every beat's, in order
     double earliest = 0.0;      // the step of the hit furthest ahead of its bar, 0 or below
 };
 
+}
+
+#include "Patterns.h"
+
+namespace capsule
+{
 namespace beatfile
 {
 inline int partNamed (const juce::String& name)
@@ -86,7 +103,6 @@ inline bool readBeat (Beat& beat, const juce::var& from)
     if (count < 1 || count > 9999 || !(beat.bpm > 0.0) || lanes == nullptr)
         return false;
     beat.bars.resize (static_cast<std::size_t> (count));
-    std::vector<int> full (static_cast<std::size_t> (count), 0);
     for (const auto& lane : lanes->getProperties())
     {
         const auto name = lane.name.toString();
@@ -94,7 +110,6 @@ inline bool readBeat (Beat& beat, const juce::var& from)
         const auto known = std::any_of (drumlogue::lanes.begin(), drumlogue::lanes.end(), [&] (const auto& l) { return name == l.name; });
         if (hits == nullptr || !known)
             return false;
-        const auto bit = name == "kick" ? 1 : name == "snare" ? 2 : name == "hat" ? 4 : 0;
         const auto group = name == "kick" ? kick : name == "hat" || name == "open hat" ? hats : snare;
         for (const auto& hit : *hits)
         {
@@ -104,16 +119,14 @@ inline bool readBeat (Beat& beat, const juce::var& from)
             if (at < 0 || at >= count * 16)
                 continue;   // the tool never reaches these either
             const auto bar = static_cast<std::size_t> (at / 16);
-            full[bar] |= bit;
             for (const auto& l : drumlogue::lanes)
                 if (name == l.name)
-                    beat.bars[bar].push_back ({ at % 16 + static_cast<double> (hit[1]), l.part, juce::jlimit (1, 127, static_cast<int> (hit[2])), group });
+                    beat.bars[bar].push_back ({ at % 16 + static_cast<double> (hit[1]), l.part, juce::jlimit (1, 127, static_cast<int> (hit[2])), group, at % 16 });
         }
     }
     for (auto& bar : beat.bars)
         std::stable_sort (bar.begin(), bar.end(), [] (const Hit& a, const Hit& b) { return a.step < b.step; });
-    const auto first = std::find (full.begin(), full.end(), 7);
-    beat.back = first == full.end() ? 0 : static_cast<int> (first - full.begin());
+    workOut (beat);
     return true;
 }
 
@@ -155,6 +168,10 @@ inline Set read (const juce::String& text)
     std::sort (set.beats.begin(), set.beats.end(), [] (const Beat& a, const Beat& b) { return a.number < b.number; });
     if (set.beats.size() > Set::most)
         set.beats.resize (Set::most);
+    for (std::size_t i = 0; i < set.beats.size(); ++i)
+        for (const auto bar : set.beats[i].fills)
+            if (set.fills.size() < Set::mostFills)
+                set.fills.push_back ({ static_cast<int> (i), bar });
     for (const auto& beat : set.beats)
         for (const auto& bar : beat.bars)
             if (!bar.empty())

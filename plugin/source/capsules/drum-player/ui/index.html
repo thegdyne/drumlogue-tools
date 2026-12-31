@@ -5,115 +5,278 @@
 <title>Drum Player</title>
 <script type="module" src="./plugin/plugin.js"></script>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #17150f; color: #f3e9d2; font-family: "Helvetica Neue", Arial, sans-serif; user-select: none; }
-  #sheet { box-sizing: border-box; width: 560px; height: 400px; padding: 18px 24px; transform-origin: 0 0; }
-  #now { height: 44px; font-size: 36px; font-weight: 700; color: #ffbf5e; white-space: nowrap; }
-  #kit { height: 26px; font-size: 19px; }
-  #tempo { height: 30px; font-size: 19px; }
-  .drow { position: relative; display: grid; gap: 10px; margin-top: 12px; }
-  #beats { grid-auto-flow: column; grid-auto-columns: 1fr; }
-  #groups { grid-template-columns: repeat(3, 1fr); }
-  .dkey { box-sizing: border-box; position: relative; height: 104px; padding: 0; border: 3px solid #7d6c49; border-radius: 8px; background: #252118; color: #f3e9d2; font: inherit; cursor: pointer; }
-  .dkey b { display: block; font-size: 32px; }
-  .dkey span { display: block; height: 22px; font-size: 18px; }
-  .dkey.lit { background: #ffbf5e; border-color: #ffbf5e; color: #17150f; }
-  .dkey.coming { border-color: #ffbf5e; }
+:root{color-scheme:dark;--bg:#17181a;--well:#232528;--line:#4a4e54;--ink:#f1f1ee;--soft:#b9bcc0;--kick:#4a9ff5;--snare:#f5813f;--hats:#1fc7a2}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;overflow-x:clip}
+main{max-width:1320px;margin:auto;padding:16px max(16px,2vw) 28px}
+button,select,.file{font:inherit;color:inherit;background:var(--well);border:2px solid var(--line);border-radius:7px;min-height:44px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,.file:focus-within{outline:3px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#phrase{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:4px;margin:14px 0 6px}
+#phrase i{font-style:normal;text-align:center;height:38px;line-height:36px;border-radius:5px;background:var(--well);font-size:17px;border:1px solid transparent}
+#phrase i.special{border-color:var(--ink)}#phrase i.on{background:var(--ink);color:var(--bg);font-weight:700}
+#phrase i.gone{background:#3a3d42}
+#say{min-height:26px;font-size:18px;margin:0 0 10px}
+.moves{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.moves label{display:grid;gap:4px;font-size:16px;color:var(--soft)}.moves select{width:100%;padding:0 10px;font-size:17px;color:var(--ink)}
+.moves button{font-size:20px;font-weight:700;align-self:end;height:50px}.moves select{height:50px}
+.moves button.on{background:var(--ink);color:var(--bg)}
+
+h2{font-size:17px;font-weight:500;color:var(--soft);margin:0 0 6px}
+#beats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:18px}
+#beats button{padding:8px 10px;text-align:left;display:grid;gap:5px}
+#beats b{font-size:21px;line-height:1}#beats span{font-weight:400;font-size:16px;color:var(--soft);float:right;line-height:21px}
+#beats svg{width:100%;height:27px;display:block}
+#beats button.on{border-color:var(--ink)}
+.row{display:grid;grid-template-columns:132px minmax(0,1fr) 210px 270px;gap:14px;padding:14px 0;border-top:1px solid var(--line);align-items:stretch}
+.row[data-g=kick]{--c:var(--kick)}.row[data-g=snare]{--c:var(--snare)}.row[data-g=hats]{--c:var(--hats)}
+.in{font-size:26px;font-weight:700;line-height:1.1}.in small{display:block;font-size:17px;font-weight:500;margin-top:4px}
+.in.on{background:var(--c);border-color:var(--c);color:#101113}
+.from{display:flex;gap:6px;align-items:center;margin-bottom:8px;font-size:16px;color:var(--soft);flex-wrap:wrap}
+.from button{width:46px;min-height:40px;font-size:18px;color:var(--ink)}.from button.on{background:var(--c);border-color:var(--c);color:#101113;font-weight:700}
+.coming{border-color:var(--ink)!important;border-style:dashed!important}
+.steps{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;height:92px}
+.steps div{position:relative;background:var(--well);border-radius:3px;overflow:hidden}.steps div:nth-child(4n+1){background:#30333a}
+.steps div.now{outline:2px solid var(--ink)}
+.steps u{position:absolute;bottom:0;background:var(--c);border-radius:2px}.steps u.second{background:none;border:3px solid var(--c)}
+.row.away .steps u{opacity:.35}
+.busy{display:flex;flex-direction:column}.ends{display:flex;justify-content:space-between;font-size:16px;color:var(--soft)}
+.stairs{flex:1;display:flex;gap:5px;align-items:flex-end;min-height:96px}
+.stairs button{flex:1;padding:0;border-width:2px}.stairs button.on{background:var(--c);border-color:var(--c)}
+.sound{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;align-content:space-between}
+.sound label{display:grid;font-size:16px}.sound label span{display:flex;justify-content:space-between}.sound em{font-style:normal;color:var(--soft)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:40px;background:none;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(var(--c),var(--c)) 0/var(--p,50%) 100% no-repeat var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:28px;margin-top:-10px;border-radius:5px;background:var(--ink)}
+input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:var(--line)}input[type=range]::-moz-range-progress{height:8px;border-radius:4px;background:var(--c)}
+input[type=range]::-moz-range-thumb{width:20px;height:28px;border:0;border-radius:5px;background:var(--ink)}
+
+
+header{display:flex;justify-content:space-between;align-items:baseline;height:40px}h1{margin:0;font-size:28px;line-height:1.05}
+@font-face{font-family:"Barlow Semi Condensed";src:url(./fonts/BarlowSemiCondensed-Medium.ttf)}
+html,body{height:100%;overflow:hidden;user-select:none}
+main{width:1280px;height:880px;margin:0;padding:20px 26px;transform-origin:0 0}
+#kit{margin:0;font-size:19px;color:var(--soft)}
+.pick{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px 6px;align-items:center;position:relative}
+.pick span{grid-column:1/-1;font-size:16px;color:var(--soft)}.pick b{text-align:center;font-size:19px;font-weight:500}
+.moves .pick button{font-size:16px;height:50px}
+.in,.from,.stairs,.sound label,.pick,.moves button{position:relative}
+#beats{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+
 </style>
 </head>
 <body>
-<div id="sheet">
-  <div id="now">Drum Player</div>
-  <div id="kit"></div>
-  <div id="tempo"></div>
-  <div class="drow" id="beats"></div>
-  <div class="drow" id="groups">
-    <button class="dkey"><b>Kick</b><span></span></button>
-    <button class="dkey"><b>Snare</b><span></span></button>
-    <button class="dkey"><b>Hats</b><span></span></button>
-  </div>
+<main id="sheet">
+<header>
+  <h1>Drum player</h1>
+  <p id="kit"></p>
+</header>
+<div id="phrase"></div>
+<p id="say" role="status"></p>
+<div class="moves">
+  <div class="pick" id="on8"><span>On bar 8</span><button aria-label="Fill before">&#9664;</button><b></b><button aria-label="Next fill">&#9654;</button></div>
+  <div class="pick" id="on16"><span>On bar 16</span><button aria-label="Fill before">&#9664;</button><b></b><button aria-label="Next fill">&#9654;</button></div>
+  <button id="fill">Fill next bar</button>
+  <button id="build">Build</button>
 </div>
+<h2>Start from a whole beat</h2>
+<div id="beats"></div>
+<div id="rows"></div>
+</main>
 <script>
-  const most = 8;
-  const at = id => document.getElementById(id);
-  const fit = () => { at("sheet").style.transform = `scale(${Math.min(innerWidth / 560, innerHeight / 400)})`; };
-  addEventListener("resize", fit);
-  fit();
-  const say = (element, text) => { if (element.textContent !== text) element.textContent = text; };
-  const plain = bpm => String(Math.round(bpm * 100) / 100);
+{
+const GROUPS = ["kick", "snare", "hats"], NAMES = { kick: "Kick", snare: "Snare", hats: "Hats" };
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const say = (e, text) => { if (e.textContent !== text) e.textContent = text; };
+const flag = (e, cls, on) => { if (e.classList.contains(cls) !== on) e.classList.toggle(cls, on); };
+const fit = () => { $("sheet").style.transform = `scale(${Math.min(innerWidth / 1280, innerHeight / 880)})`; };
+addEventListener("resize", fit); fit();
 
-  // A value the plugin has too (plugin.link).
-  function value(start) {
-    let position = start;
-    const listeners = new Set();
-    return {
-      getNormalisedValue: () => position,
-      setNormalisedValue(to) { position = to; for (const fn of listeners) fn(); draw(); },
-      valueChangedEvent: { addListener: fn => listeners.add(fn) },
-    };
-  }
-  const beat = value(3 / (most - 1));
-  const outs = [value(0), value(0), value(0)];
-  const groups = [...at("groups").children];
-  const seen = { drums: [1, -1, 0, 0, -1, -1, 0, 0], numbers: [], lengths: [], tempos: [] };
-
-  groups.forEach((key, i) => key.addEventListener("click", () => outs[i].setNormalisedValue(outs[i].getNormalisedValue() > 0.5 ? 0 : 1)));
-
-  function drawKeys(count) {
-    if (at("beats").children.length === count) return;
-    at("beats").replaceChildren(...Array.from({ length: count }, (_, i) => {
-      const key = document.createElement("button");
-      key.className = "dkey";
-      key.append(document.createElement("b"), document.createElement("span"));
-      key.addEventListener("click", () => beat.setNormalisedValue(i / (most - 1)));
-      return key;
-    }));
-  }
-
-  // Lit is what sounds now. "next" is what has been pressed and hasn't happened yet.
-  function mark(key, lit, coming, word) {
-    key.classList.toggle("lit", lit);
-    key.classList.toggle("coming", coming);
-    say(key.lastChild, word);
-  }
-
-  function draw() {
-    const [file, program, setUp, playing, sounding, bar, out, host] = seen.drums;
-    const count = seen.numbers.filter(n => n > 0).length;
-    drawKeys(file > 0.5 ? 0 : count);
-    if (file > 0.5) {
-      say(at("now"), ["", "No beats file", "Can't read the beats", "No beats in the file"][Math.round(file)]);
-      say(at("kit"), "Nothing is sent to the drumlogue");
-      say(at("tempo"), "");
-      groups.forEach(key => mark(key, false, false, ""));
-      return;
-    }
-    const chosen = Math.min(Math.round(beat.getNormalisedValue() * (most - 1)), count - 1);
-    const kit = "ABCDEFGH"[Math.floor(program / 16)] + String(program % 16 + 1).padStart(2, "0");
-    const plays = playing > 0.5 && sounding >= 0;
-    const now = plays ? sounding : chosen;
-    say(at("now"), plays ? `Beat ${seen.numbers[now]}: bar ${bar + 1} of ${seen.lengths[now]}` : `Beat ${seen.numbers[now]}: ${playing > 0.5 ? "next bar" : "press play"}`);
-    say(at("kit"), setUp > 0.5 ? `Kit ${kit} and its knobs sent` : `Sending kit ${kit}...`);
-    const own = seen.tempos[now];
-    say(at("tempo"), host > 0 && Math.abs(host - own) > 0.05 ? `Playing at ${plain(host)}. This beat was made at ${plain(own)}` : "");
-    [...at("beats").children].forEach((key, i) => {
-      say(key.firstChild, String(seen.numbers[i]));
-      const coming = plays && i === chosen && i !== sounding;
-      mark(key, i === now, coming, coming ? "next" : "");
-    });
-    groups.forEach((key, i) => {
-      const asked = outs[i].getNormalisedValue() > 0.5;
-      const isOut = plays ? (out >> i & 1) === 1 : asked;
-      const coming = plays && asked !== isOut;
-      mark(key, !isOut, coming, coming ? (asked ? "out next bar" : "in next bar") : isOut ? "out" : "in");
-    });
-  }
-  draw();
-  addEventListener("DOMContentLoaded", () => {
-    if (!window.plugin) return;
-    window.plugin.link("beat", beat, at("beats"));
-    ["kick_out", "snare_out", "hats_out"].forEach((id, i) => window.plugin.link(id, outs[i], groups[i]));
-    window.plugin.onLive(values => { Object.assign(seen, values); draw(); });
+// Each control the plugin has too: its place among `positions` (plugin.link), or 0 to 100 for a slider.
+const all = {};
+function control(id, positions, start) {
+  let at = start / positions;
+  const listeners = new Set();
+  return (all[id] = {
+    get: () => Math.round(at * positions),
+    set(to) { this.setNormalisedValue(to / positions); },
+    getNormalisedValue: () => at,
+    setNormalisedValue(to) { at = to; for (const fn of listeners) fn(); later(); },
+    valueChangedEvent: { addListener: fn => listeners.add(fn) },
   });
+}
+let waiting = false;
+function later() { if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; draw(); }); } }
+
+const beatOf = {}, busyOf = {}, outOf = {}, sliders = {};
+for (const g of GROUPS) {
+  beatOf[g] = control(`${g}_beat`, 7, 3); busyOf[g] = control(`${g}_busy`, 6, 0); outOf[g] = control(`${g}_out`, 1, 0);
+  sliders[g] = Object.fromEntries(["accents", "level", "tune", "decay"].map(k => [k, control(`${g}_${k}`, 100, 50)]));
+}
+const fillAt = { 8: control("fill_8", 23, 1), 16: control("fill_16", 23, 1) };
+const fillNow = control("fill_now", 1, 0), build = control("build", 1, 0);
+
+// What the plugin says (Capsule.h, live).
+const seen = { now: [1, -1, 0, 0, 0, -1, -1, -1, 0, 0, 0, 0, 0, 3, 0, 0, 3, 0, 0, 3, 0, 0], steps: [], beats: [], pictures: [] };
+let set = [];
+function readBeats() {
+  set = [];
+  for (let b = 0; b < 8; b++) {
+    const w = seen.beats.slice(b * 9, b * 9 + 9);
+    if (w[0] > 0) set.push({ number: w[0], bpm: w[1], fills: w[2], rows: GROUPS.map((g, r) => ({ patterns: w[3 + r * 2], usual: w[4 + r * 2] })) });
+  }
+  make();
+}
+const fillNames = () => set.flatMap(b => Array.from({ length: b.fills }, (_, i) => `Beat ${b.number}, fill ${i + 1}`)).slice(0, 22);
+let noted = "", notedUntil = 0;
+function note(text) { noted = text; notedUntil = performance.now() + 2500; setTimeout(later, 2600); later(); }
+
+const parts = {};
+for (const g of GROUPS) {
+  const row = el("section", "row"); row.dataset.g = g;
+  const into = el("button", "in"); into.append(NAMES[g], el("small"));
+  into.onclick = () => outOf[g].set(1 - outOf[g].get());
+  const mid = el("div"), from = el("div", "from"), steps = el("div", "steps");
+  for (let i = 0; i < 16; i++) { const cell = el("div"); cell.append(el("u"), el("u", "second")); steps.append(cell); }
+  mid.append(from, steps);
+  const busy = el("div", "busy"), stairs = el("div", "stairs"), ends = el("div", "ends");
+  ends.append(el("span", "", "Sparse"), el("span", "", "Busy")); busy.append(stairs, ends);
+  const box = el("div", "sound"), shown = {};
+  for (const [key, name] of [["accents", "Accents"], ["level", "Level"], ["tune", "Tune"], ["decay", "Decay"]]) {
+    const label = el("label"), top = el("span"), value = el("em"), input = el("input");
+    input.type = "range"; input.min = 0; input.max = 100;
+    top.append(name, value); label.append(top, input); box.append(label);
+    input.oninput = () => sliders[g][key].set(Math.abs(input.value - 50) < 3 ? 50 : Number(input.value));
+    input.ondblclick = () => sliders[g][key].set(50);
+    shown[key] = { label, input, value };
+  }
+  row.append(into, mid, busy, box); $("rows").append(row);
+  parts[g] = { row, into, from, steps, stairs, shown, step: -1 };
+}
+for (let i = 1; i <= 16; i++) $("phrase").append(el("i", i % 8 ? "" : "special", i));
+
+function take(g, b) {
+  if (!set[b].rows[GROUPS.indexOf(g)].patterns) return note(`Beat ${set[b].number} has no ${NAMES[g].toLowerCase()}`);
+  beatOf[g].set(b); busyOf[g].set(0);
+}
+function make() {
+  $("beats").replaceChildren(...set.map((beat, i) => {
+    const b = el("button"), top = el("div"), NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    top.append(el("span", "", `${Math.round(beat.bpm)} bpm`), el("b", "", `Beat ${beat.number}`));
+    svg.setAttribute("viewBox", "0 0 64 15"); svg.setAttribute("preserveAspectRatio", "none");
+    GROUPS.forEach((g, y) => { for (let s = 0; s < 16; s++) {
+      const level = seen.pictures[(i * 3 + y) * 16 + s];
+      if (!(level > 0)) continue;
+      const r = document.createElementNS(NS, "rect");
+      for (const [k, v] of Object.entries({ x: s * 4 + 0.4, y: y * 5 + 0.6, width: 3.2, height: 3.8 })) r.setAttribute(k, v);
+      r.style.fill = `var(--${g})`; r.style.opacity = 0.35 + 0.65 * level / 127; svg.append(r);
+    } });
+    b.append(top, svg);
+    b.onclick = () => GROUPS.forEach(g => take(g, i));
+    return b;
+  }));
+  for (const g of GROUPS) {
+    parts[g].from.replaceChildren(el("span", "", "From beat"), ...set.map((beat, i) => { const b = el("button", "", beat.number); b.onclick = () => take(g, i); return b; }));
+    parts[g].drawn = null;
+  }
+}
+
+function draw() {
+  const [state, program, setUp, playing, place, , fillBeat, fill, building, fillNext, buildNext, , knobs, ...rest] = seen.now;
+  if (state > 0.5) {
+    say($("kit"), "");
+    say($("say"), `${["", "There is no beats file", "I can't read the beats file", "There are no beats in the file"][state]}. Nothing is sent to the drumlogue`);
+    return;
+  }
+  const kit = "ABCDEFGH"[Math.floor(program / 16)] + String(program % 16 + 1).padStart(2, "0");
+  say($("kit"), setUp ? `Kit ${kit}, with ${knobs} settings made for it, on every beat` : `Sending kit ${kit}...`);
+  [...$("phrase").children].forEach((c, i) => { flag(c, "on", place === i + 1); flag(c, "gone", place > i + 1); });
+  say($("say"), performance.now() < notedUntil ? noted : !playing ? "Press play in Bitwig" : !place ? "Coming in on the next bar"
+    : building ? `Building. Everything lands in ${building} bar${building > 1 ? "s" : ""}` : buildNext ? "The build starts on the next bar"
+    : fillBeat >= 0 ? `Beat ${set[fillBeat]?.number}, fill ${fill + 1}` : fillNext ? "Fill on the next bar" : `Bar ${place} of 16. Changes land on the next bar`);
+  flag($("fill"), "on", !!fillNext); flag($("build"), "on", !!building || !!buildNext);
+  say($("build"), building ? "Stop the build" : buildNext ? "Build next bar" : "Build");
+  const names = fillNames(), own = set[Math.min(beatOf.kick.get(), set.length - 1)];
+  for (const at of [8, 16]) {
+    const n = fillAt[at].get();
+    say($(`on${at}`).querySelector("b"), n === 0 ? "No fill" : n === 1 ? (own?.fills ? `Beat ${own.number}'s own` : `Beat ${own?.number} has none`) : names[n - 2] ?? "No fill");
+  }
+  [...$("beats").children].forEach((b, i) => flag(b, "on", GROUPS.every(g => beatOf[g].get() === i)));
+  GROUPS.forEach((g, r) => {
+    const p = parts[g], [isBeat, isBusy, isOut] = rest.slice(r * 3, r * 3 + 3), bar = place > 0;
+    const asked = { beat: Math.min(beatOf[g].get(), set.length - 1), out: outOf[g].get() === 1 };
+    const row = set[asked.beat].rows[r];
+    asked.busy = busyOf[g].get() ? Math.min(busyOf[g].get(), row.patterns) - 1 : row.usual;
+    // In a fill the whole kit is the fill's, so what each row goes on with stays lit.
+    const inFill = bar && fillBeat >= 0, beat = bar && !inFill ? isBeat : asked.beat, busy = bar && !inFill ? isBusy : asked.busy, out = bar ? isOut === 1 : asked.out;
+    flag(p.into, "on", !out); flag(p.into, "coming", !building && out !== asked.out);
+    say(p.into.lastChild, building && g === "kick" ? "back on the 1" : out === asked.out ? (out ? "out" : "in") : asked.out ? "out next bar" : "in next bar");
+    flag(p.row, "away", out);
+    [...p.from.children].slice(1).forEach((b, i) => { flag(b, "on", i === beat); flag(b, "coming", i === asked.beat && i !== beat); });
+    if (p.drawn !== `${asked.beat}/${row.patterns}`) {
+      p.drawn = `${asked.beat}/${row.patterns}`;
+      p.stairs.replaceChildren(...Array.from({ length: row.patterns }, (_, i) => {
+        const b = el("button"); b.style.height = `${row.patterns < 2 ? 60 : 40 + 60 * i / (row.patterns - 1)}%`;
+        b.onclick = () => busyOf[g].set(i + 1); return b;
+      }));
+    }
+    const same = beat === asked.beat;
+    [...p.stairs.children].forEach((b, i) => { const lit = same && i === busy; flag(b, "on", lit); flag(b, "coming", !building && i === asked.busy && !lit); });
+    for (const [key, { input, value }] of Object.entries(p.shown)) {
+      const v = sliders[g][key].get();
+      if (Number(input.value) !== v || !input.style.getPropertyValue("--p")) { input.value = v; input.style.setProperty("--p", `${v}%`); }
+      input.style.setProperty("--p", `${v}%`);
+      say(value, v === 50 ? "own" : key === "accents" ? (v < 3 ? "all even" : v < 50 ? "softer" : "stronger") : `${v > 50 ? "+" : "\u2212"}${Math.abs(v - 50)}`);
+    }
+  });
+}
+function drawSteps() {
+  GROUPS.forEach((g, r) => [...parts[g].steps.children].forEach((cell, s) => {
+    const main = seen.steps[(r * 16 + s) * 2] ?? 0, second = seen.steps[(r * 16 + s) * 2 + 1] ?? 0;
+    const [a, b] = cell.children, half = main > 0 && second > 0;
+    const size = (u, level, left) => { u.style.cssText = level > 0 ? `height:${Math.max(8, level / 1.27)}%;left:${left}%;width:${half ? 50 : 100}%` : "display:none"; };
+    size(a, main, 0); size(b, second, half ? 50 : 0);
+  }));
+}
+function drawPlayhead() {
+  const step = seen.now[5];
+  for (const g of GROUPS) {
+    const p = parts[g];
+    if (p.step === step) continue;
+    p.steps.children[p.step]?.classList.remove("now"); p.steps.children[step]?.classList.add("now"); p.step = step;
+  }
+}
+for (const at of [8, 16]) {
+  const [before, after] = $(`on${at}`).querySelectorAll("button");
+  const move = by => { const n = 2 + fillNames().length; fillAt[at].set((Math.min(fillAt[at].get(), n - 1) + by + n) % n); };
+  before.onclick = () => move(-1); after.onclick = () => move(1);
+}
+$("fill").onclick = () => { if (!fillAt[8].get() && !fillAt[16].get()) note("Choose a fill for bar 8 or bar 16 first"); else fillNow.set(1); };
+$("build").onclick = () => build.set(1);
+
+let before = "";
+function heard(values, changed) {
+  Object.assign(seen, values);
+  if (changed.includes("beats") || changed.includes("pictures")) readBeats();
+  if (changed.includes("steps")) drawSteps();
+  drawPlayhead();
+  // The step and the tempo change all the time and move nothing else, so the rest is drawn only when it has changed.
+  const rest = seen.now.map((v, i) => (i === 5 || i === 11 ? 0 : v)).join();
+  if (rest !== before || changed.some(name => name !== "now")) { before = rest; later(); }
+}
+addEventListener("DOMContentLoaded", () => {
+  if (!window.plugin) return;
+  const place = { fill_now: $("fill"), build: $("build"), fill_8: $("on8"), fill_16: $("on16") };
+  for (const g of GROUPS) {
+    Object.assign(place, { [`${g}_beat`]: parts[g].from, [`${g}_busy`]: parts[g].stairs, [`${g}_out`]: parts[g].into });
+    for (const key of Object.keys(parts[g].shown)) place[`${g}_${key}`] = parts[g].shown[key].label;
+  }
+  for (const [id, c] of Object.entries(all)) window.plugin.link(id, c, place[id]);
+  window.plugin.onLive(heard);
+});
+draw();
+}
 </script>
 </body>
 </html>

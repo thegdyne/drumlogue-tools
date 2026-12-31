@@ -115,7 +115,12 @@ class Performer {
   fills() {
     return this.set.beats.flatMap((beat, b) => beat.fills.map((fill, i) => ({ id: `${b}:${i}`, beat: b, name: `Beat ${beat.number}, fill ${i + 1}`, fill })));
   }
-  fill(id) { return this.fills().find(f => f.id === id) ?? null; }
+  // "own" is the kick's beat's: its smallest fill on 8, its biggest on 16.
+  fill(id, place) {
+    if (id !== "own") return this.fills().find(f => f.id === id) ?? null;
+    const own = this.fills().filter(f => f.beat === this.rows.kick.beat);
+    return (place === 8 ? own[0] : own.at(-1)) ?? null;
+  }
 
   takeBeat(group, beat) {
     if (!this.set.beats[beat]?.ladders[group].length) return false;   // that track never has this drum
@@ -145,9 +150,9 @@ class Performer {
     const climb = this.building && { left: this.building.to - number, how: (number - this.building.from + 1) / (this.building.to - this.building.from) };
 
     let fill = null;
-    if (this.fillNext) fill = this.fill(this.fillAt[8]) ?? this.fill(this.fillAt[16]);
-    else if (place === 8 || place === 16) fill = this.fill(this.fillAt[place]);
-    if (climb && climb.left === 1) fill = this.fill(this.fillAt[16]) ?? fill;
+    if (this.fillNext) fill = this.fill(this.fillAt[8], 8) ?? this.fill(this.fillAt[16], 16);
+    else if (place === 8 || place === 16) fill = this.fill(this.fillAt[place], place);
+    if (climb && climb.left === 1) fill = this.fill(this.fillAt[16], 16) ?? fill;
     this.fillNext = false;
 
     const rows = {}, hits = [];
