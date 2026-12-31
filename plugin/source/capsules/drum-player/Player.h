@@ -71,6 +71,7 @@ public:
         building = buildAsked = fillAsked = landed = false;
         fillDown = buildDown = true;   // held down now isn't a press
         known.fill (-1);
+        inMiddle = 0;
         since = 0;
         playing = false;
         held = {};
@@ -338,7 +339,18 @@ private:
         since += samples;
         if (setups == 0 || since < static_cast<int> (sampleRate / 100.0))
             return;
+        // A knob back in the middle that the set has no value for: only loading the kit again puts it back. The same kit cuts
+        // nothing that is ringing (measured). Not while a knob is only passing through the middle.
+        bool lost = false;
+        for (std::size_t i = 0; i < knobs.size(); ++i)
+            lost = lost || (wantedOf (knobs[i]) < 0 && known[i] >= 0);
+        inMiddle = lost ? inMiddle + since : 0;
         since = 0;
+        if (inMiddle > static_cast<int> (sampleRate * 0.15))
+        {
+            inMiddle = 0;
+            loadKit (samples - 1);
+        }
         for (std::size_t i = 0; i < knobs.size(); ++i)
             if (const auto value = wantedOf (knobs[i]); value >= 0 && value != known[i])
             {
@@ -380,12 +392,17 @@ private:
             add (at, 0xb0 | partOf (part).channel, 120, 0);
             add (at, 0xb0 | partOf (part).channel, 123, 0);
         }
+        loadKit (at);
+        ++setups;
+    }
+
+    void loadKit (int at) noexcept
+    {
         add (at, 0xc0, set->program, -1);
         for (const auto& turn : set->turns)
             add (at, 0xb0 | turn.channel, turn.cc, turn.value);
         for (std::size_t i = 0; i < knobs.size(); ++i)
             known[i] = ofTheSet (knobs[i]);
-        ++setups;
     }
 
     void add (int at, int status, int first, int second) noexcept
@@ -406,6 +423,7 @@ private:
     bool building = false, buildAsked = false, fillAsked = false, landed = false, fillDown = true, buildDown = true;
     std::array<int, knobs.size()> known {};   // where each knob was last put, or -1
     int since = 0, stepNow = 0;
+    int inMiddle = 0;                    // samples that a knob has waited for the kit's own value
     long stopped = 0;                    // samples since it stopped
     int setups = 0, wanted = 2;          // since then: how many setups went out, and how many should
     int quiet = 0;

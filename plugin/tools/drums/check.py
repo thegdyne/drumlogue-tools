@@ -2,7 +2,8 @@
     python3 tools/drums/check.py <folder of the drumlogue tool> <set file> <the Tests program>
 1. The setup it sends is the drumlogue tool's own, message for message.
 2. Every hit it plays is a hit of the bar it says it is playing, on its step and at its strength, and none is left out.
-It also says what each beat offers: hits in each two-bar pattern from sparse to busy, which the track plays most, and fills."""
+It also says what each beat offers: each two-bar pattern from sparse to busy, as hits x how often
+the track plays it, which of them it plays most, and how many fills."""
 import json
 import os
 import random

@@ -226,6 +226,39 @@ TEST_CASE ("Player: a knob in the middle is the set's own, and turns from there"
     CHECK (r.sent.back().second == 40);
 }
 
+TEST_CASE ("Player: a knob the set has no value for goes back to the kit's own, while it plays", "[drums]")
+{
+    Played r;
+    r.asked.rows[0].sound[1] = 0.0f;    // the kick's tune, not in the set
+    r.asked.rows[2].sound[0] = 25.0f;   // the hats' level, which is
+    r.run (4800, true);
+    r.sent.clear();
+    r.asked.rows[0].sound[1] = 50.0f;
+    r.run (4800, true);
+    CHECK (r.of (0xc0).empty());        // it may only be passing through
+    r.run (4800, true);
+    REQUIRE (r.of (0xc0).size() == 1);
+    CHECK (r.of (0xc0)[0].first == 60);
+    CHECK (r.of (0xb0).back().second == 40);   // the hats' level stays where it was put
+    for (const auto& s : r.of (0xb0))
+        CHECK (s.first != 120);                // nothing ringing is cut
+    r.run (48000, true);
+    CHECK (r.of (0xc0).size() == 1);
+}
+
+TEST_CASE ("Patterns: one with an empty bar is left out, unless it is what the track plays most", "[drums]")
+{
+    // Hats: a bar of nothing then a bar of two, twice, and a steady pattern three times.
+    const auto set = capsule::beatfile::read (R"({ "sound": { "kit": "D13", "knobs": {} }, "beats": { "9": { "bpm": 120, "bars": 10, "clean": {
+        "kick": [[1,0,100],[33,0,100],[65,0,100],[97,0,100],[129,0,100]],
+        "snare": [[5,0,100]],
+        "hat": [[19,0,60],[23,0,60], [51,0,60],[55,0,60], [65,0,60],[69,0,60],[81,0,60], [97,0,60],[101,0,60],[113,0,60], [129,0,60],[133,0,60],[145,0,60]] } } } })");
+    REQUIRE (set.state == capsule::Set::ready);
+    REQUIRE (set.beats[0].ladders[2].size() == 1);
+    CHECK (set.beats[0].ladders[2][0].count == 3);
+    CHECK (set.beats[0].ladders[0].size() == 1);   // a kick every other bar is this track's own
+}
+
 TEST_CASE ("Player: moved into the middle of a bar, it waits for the next one; every note is let go", "[drums]")
 {
     Played r;
@@ -256,7 +289,7 @@ TEST_CASE ("Drum check: play a beat file and write down what is sent", "[.drums-
         {
             out << (row == 0 ? " kick" : row == 1 ? " snare" : " hats");
             for (const auto& pattern : beat.ladders[row])
-                out << " " << pattern.count;
+                out << " " << pattern.count << "x" << pattern.times;
             out << " usual " << beat.usual[row] + 1;
         }
         out << " fills " << static_cast<int> (beat.fills.size()) << "\n";

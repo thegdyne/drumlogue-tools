@@ -92,7 +92,15 @@ inline void workOut (Beat& beat)
                     all.push_back ({ { b, b }, 2 * counts[at (b)][row], 1 });
         // One that comes round again is a pattern. One heard once is more likely a fill or a slip.
         auto& ladder = beat.ladders[row];
-        std::copy_if (all.begin(), all.end(), std::back_inserter (ladder), [] (const Pattern& p) { return p.times > 1; });
+        // Two bars with nothing in one of them is mostly a drum on its way in or out, and sounds like a fault going round. It is
+        // kept only if it is what the track plays most.
+        int common = 1;
+        for (const auto& p : all)
+            common = std::max (common, p.times);
+        const auto first = std::find_if (all.begin(), all.end(), [&] (const Pattern& p) { return p.times == common; });
+        for (auto p = all.begin(); p != all.end(); ++p)
+            if (p->times > 1 && (p == first || (counts[at (p->bars[0])][row] > 0 && counts[at (p->bars[1])][row] > 0)))
+                ladder.push_back (*p);
         if (ladder.empty())
             ladder = all;
         std::stable_sort (ladder.begin(), ladder.end(), [] (const Pattern& a, const Pattern& b) { return a.count != b.count ? a.count < b.count : a.times > b.times; });

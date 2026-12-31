@@ -64,8 +64,12 @@ function readBeat(number, beat) {
       if (b >= 0) found.set("only", { hits: [bars[b][group], bars[b][group]], count: 2 * bars[b][group].length, times: 1 });
     }
     // One that comes round again is a pattern. One heard once is more likely a fill or a slip.
+    // Two bars with nothing in one of them is mostly a drum on its way in or out, and sounds like a fault going round. It
+    // is kept only if it is what the track plays most.
     const all = [...found.values()], real = all.filter(p => p.times > 1);
-    let ladder = (real.length ? real : all).sort((a, b) => a.count - b.count || b.times - a.times);
+    const common = real.reduce((best, p) => (p.times > (best?.times ?? 0) ? p : best), null);
+    const steady = real.filter(p => p === common || (p.hits[0].length && p.hits[1].length));
+    let ladder = (steady.length ? steady : all).sort((a, b) => a.count - b.count || b.times - a.times);
     const most = ladder.reduce((best, p) => (p.times > (best?.times ?? 0) ? p : best), null);
     if (ladder.length > 6) {   // the commonest six, still sparse to busy
       const kept = new Set([...ladder].sort((a, b) => b.times - a.times).slice(0, 6));

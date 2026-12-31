@@ -42,7 +42,7 @@ h2{font-size:17px;font-weight:500;color:var(--soft);margin:0 0 6px}
 .row.away .steps u{opacity:.35}
 .busy{display:flex;flex-direction:column}.ends{display:flex;justify-content:space-between;font-size:16px;color:var(--soft)}
 .stairs{flex:1;display:flex;gap:5px;align-items:flex-end;min-height:96px}
-.stairs button{flex:1;padding:0;border-width:2px}.stairs button.on{background:var(--c);border-color:var(--c)}
+.stairs button{flex:1;padding:0;border-width:2px;font-size:17px}.which{font-weight:500;color:var(--ink)}.stairs button.on{background:var(--c);border-color:var(--c)}
 .sound{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;align-content:space-between}
 .sound label{display:grid;font-size:16px}.sound label span{display:flex;justify-content:space-between}.sound em{font-style:normal;color:var(--soft)}
 input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:40px;background:none;margin:0;cursor:pointer}
@@ -141,7 +141,7 @@ for (const g of GROUPS) {
   for (let i = 0; i < 16; i++) { const cell = el("div"); cell.append(el("u"), el("u", "second")); steps.append(cell); }
   mid.append(from, steps);
   const busy = el("div", "busy"), stairs = el("div", "stairs"), ends = el("div", "ends");
-  ends.append(el("span", "", "Sparse"), el("span", "", "Busy")); busy.append(stairs, ends);
+  ends.append(el("span", "", "Sparse"), el("b", "which"), el("span", "", "Busy")); busy.append(stairs, ends);
   const box = el("div", "sound"), shown = {};
   for (const [key, name] of [["accents", "Accents"], ["level", "Level"], ["tune", "Tune"], ["decay", "Decay"]]) {
     const label = el("label"), top = el("span"), value = el("em"), input = el("input");
@@ -152,7 +152,7 @@ for (const g of GROUPS) {
     shown[key] = { label, input, value };
   }
   row.append(into, mid, busy, box); $("rows").append(row);
-  parts[g] = { row, into, from, steps, stairs, shown, step: -1 };
+  parts[g] = { row, into, from, steps, stairs, shown, which: ends.children[1], step: -1 };
 }
 for (let i = 1; i <= 16; i++) $("phrase").append(el("i", i % 8 ? "" : "special", i));
 
@@ -194,7 +194,7 @@ function draw() {
   [...$("phrase").children].forEach((c, i) => { flag(c, "on", place === i + 1); flag(c, "gone", place > i + 1); });
   say($("say"), performance.now() < notedUntil ? noted : !playing ? "Press play in Bitwig" : !place ? "Coming in on the next bar"
     : building ? `Building. Everything lands in ${building} bar${building > 1 ? "s" : ""}` : buildNext ? "The build starts on the next bar"
-    : fillBeat >= 0 ? `Beat ${set[fillBeat]?.number}, fill ${fill + 1}` : fillNext ? "Fill on the next bar" : `Bar ${place} of 16. Changes land on the next bar`);
+    : fillBeat >= 0 ? `Beat ${set[fillBeat]?.number}, fill ${fill + 1}` : fillNext ? "Fill on the next bar" : `Bar ${place} of 16, going round. What you press lands on the next bar`);
   flag($("fill"), "on", !!fillNext); flag($("build"), "on", !!building || !!buildNext);
   say($("build"), building ? "Stop the build" : buildNext ? "Build next bar" : "Build");
   const names = fillNames(), own = set[Math.min(beatOf.kick.get(), set.length - 1)];
@@ -222,7 +222,8 @@ function draw() {
       }));
     }
     const same = beat === asked.beat;
-    [...p.stairs.children].forEach((b, i) => { const lit = same && i === busy; flag(b, "on", lit); flag(b, "coming", !building && i === asked.busy && !lit); });
+    [...p.stairs.children].forEach((b, i) => { const lit = same && i === busy; const coming = !building && i === asked.busy && !lit; flag(b, "on", lit); flag(b, "coming", coming); say(b, coming ? "next" : ""); });
+    say(p.which, row.patterns < 2 ? "only 1" : `${asked.busy + 1} of ${row.patterns}`);
     for (const [key, { input, value }] of Object.entries(p.shown)) {
       const v = sliders[g][key].get();
       if (Number(input.value) !== v || !input.style.getPropertyValue("--p")) { input.value = v; input.style.setProperty("--p", `${v}%`); }
