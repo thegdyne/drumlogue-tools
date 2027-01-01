@@ -11,3 +11,6 @@ ULIBDIR =
 ULIBS = -lm
 ULIBS += -lc
 UDEFS =
+
+# For units/build.sh: check/check.cc fits this unit
+SOUND_CHECK := yes

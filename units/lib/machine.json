@@ -1,0 +1,27 @@
+{
+  "what": "Every number we use about the drumlogue, in one place. units/lib/make.py turns it into Drumlogue.h.",
+  "grades": {"korg": "published by Korg", "users": "found by other people on a real one", "ours": "measured by us on a real one", "set": "a limit or estimate we chose"},
+  "facts": {
+    "sample_rate":       {"value": 48000, "unit": "Hz", "grade": "korg", "from": "logue SDK"},
+    "block_frames":      {"value": 64, "unit": "frames", "grade": "users", "from": "cldmnky/drumlogue-units, drusys"},
+    "clock_mhz":         {"value": 900, "unit": "MHz", "grade": "users", "from": "cldmnky/drumlogue-units, drusys"},
+    "cores":             {"value": 1, "unit": "", "grade": "users", "from": "cldmnky/drumlogue-units, drusys. Shared by the drums, effects, screen, MIDI and our units"},
+    "memory_free_mb":    {"value": 180, "unit": "MB", "grade": "users", "from": "cldmnky/drumlogue-units, drusys"},
+    "max_controls":      {"value": 24, "unit": "", "grade": "korg", "from": "logue SDK"},
+    "controls_by_cc":    {"value": 16, "unit": "", "grade": "korg", "from": "MIDI chart. Controls 17 to 24 have no CC"}
+  },
+  "limits": {
+    "average_percent":   {"value": 15, "unit": "%", "grade": "set", "from": "three more units can run beside ours"},
+    "worst_percent":     {"value": 20, "unit": "%", "grade": "set", "from": "the worst single block"},
+    "rest_percent":      {"value": 1, "unit": "%", "grade": "set", "from": "what a unit may use when nothing is playing"},
+    "rest_seconds":      {"value": 120, "unit": "s", "grade": "set", "from": "how soon after the last sound it has to be resting. Long enough for an echo or reverb to die away"},
+    "left_on_hours":     {"value": 8, "unit": "hours", "grade": "set", "from": "left on and not played"},
+    "hiss_db":           {"value": -80, "unit": "dB", "grade": "set", "from": "the analogue drums are never truly silent, so an effect has to rest with this much hiss coming in. Not measured yet"},
+    "cycles_per_step":   {"value": 2, "unit": "", "grade": "set", "from": "pessimistic guess at how long an average instruction takes. To be corrected by timing one unit on a real drumlogue"}
+  },
+  "notes": [
+    "No temperature reading is offered to a unit, so assume nothing slows the chip down when it is hot (users).",
+    "Korg's compiler is GCC 6.5, C++14. System libraries: glibc 2.24 (users).",
+    "Writing wears the storage out. A unit never writes a file."
+  ]
+}

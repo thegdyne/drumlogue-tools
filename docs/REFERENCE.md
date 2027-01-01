@@ -114,6 +114,12 @@ What others got:
 
 **Rule of thumb (Claude): keep one unit under 15 to 20%, as three more can run beside it.** Memory isn't the problem, the processor is.
 
+### Heat, and being left on
+- It has no vents, and users report no heatsink. One got very hot in 30 minutes with delay and reverb loaded and nothing playing. Others have run for hours without trouble. Nobody measured a temperature (C).
+- Effects are said to run all the time, even at zero send (C).
+- A system report from a real one shows no temperature reading, so a unit can't watch the heat, and probably nothing slows the chip when it is hot (C).
+- So what we control is how much our units work, above all when nobody is playing. `units/check.sh` measures it, and `units/build.sh` won't give out a unit that fails: see [units/README.md](../units/README.md).
+
 ### Will code written for a computer run on it?
 **Not as it is. It would need work, part by part.**
 - The SDK's compiler is GCC 6.5, from 2018, set to C++14. Our DSP library is C++20, and hardly any of it compiles as C++14.
