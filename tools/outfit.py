@@ -108,7 +108,7 @@ def machine(sounds, kits):
 # ---- The record
 def lanes(track):
     """The record's drums, each a list of hits. A hat that rings on is an open one, whatever kind it was put in."""
-    hits = [h for h in track["hits"] if h["drum"] and h["bar"] >= 0]
+    hits = [h for h in track["hits"] if h["drum"] and h["bar"] >= 0 and abs(h["late"]) < .25]   # between steps: not the beat's
     usual = np.median([h["length_ms"] for h in hits if h["drum"] == "closed hat"] or [0])
     out = {}
     for h in hits:
@@ -265,7 +265,9 @@ def outfits(kit, want):
                   ["SD", "snappy_decay", int(np.clip(round(sd["snap"] + longer), 8, 127))],
                   ["SD", "decay", int(np.clip(round(sd["decay"] + longer), 0, 127))]]
     level_of, short_of = {}, {}
-    for lane, struck in plays.items():
+    loudest = lambda lane: -(goal[lane] + (plays[lane][0][1] or 0))         # of two snares, the one that needs more of the drum
+    for lane in ["kick"] + sorted((l for l in plays if l != "kick"), key=loudest):
+        struck = plays[lane]
         for i, (part, under) in enumerate(struck):
             if lane == "kick":
                 continue
