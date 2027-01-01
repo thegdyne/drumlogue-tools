@@ -2,6 +2,7 @@
 
 usage: <python with numpy, scipy, torch, demucs, mdxnet-infer> tools/every_drum.py --out <folder> <track folder>...
            [--audio <file>]   measure one recording instead of listening
+           [--again]          place and name the hits already saved in --out, without hearing anything
 
 Each track folder holds what is known of that track, as for capture.py: hits.json and curves.npz. They say where the
 bars are. Give the folders in the order the tracks will play. They may run straight on from one another.
@@ -190,33 +191,100 @@ def kinds(hits):
     return [order.index(k) for k in label]
 
 
-def name(part, hits):
-    """What a kind of hit is, from how it sounds. None when it can't be told."""
+def name(part, hits, main, steady):
+    """What a kind of hit is, from how it sounds. None when it can't be told.
+
+    main: it is the loudest of the common kinds in its part. steady: it lands on the steps and comes round again,
+    which what the splitting leaves behind doesn't."""
     def mid(key):
         return float(np.median([h[key] for h in hits if h[key] is not None] or [0]))
     long, bright, hz, tonal = mid("length_ms"), mid("bright_hz"), mid("strongest_hz"), mid("tonal")
-    if bright > 4500:
-        return "crash" if long > 450 else "open hat" if long > 110 else "closed hat"
+    if not steady:
+        return None
+    if part in METAL + ("metal",):
+        return "crash" if long > 450 else "open hat" if long > 100 else "closed hat" if bright > 4500 else None
     if part == "kick":
         return "kick"
-    if part == "snare":
-        if long < 45 and hz > 350:
-            return "rim"
-        return "clap" if hz > 600 and tonal < .3 else "snare"
+    if part == "snare":                       # the main one is the snare, however short or bright the record has it
+        return "snare" if main else "rim" if long < 60 else "clap" if hz > 600 and tonal < .3 else "second snare"
     if long < 60 and hz > 350:
         return "rim"
-    if hz < 80:
-        return "kick"
-    if hz < 450 and tonal > .3:
-        return "tom"
-    return None
+    return "kick" if hz < 80 else "tom" if hz < 450 and tonal > .3 else None
+
+
+def pulse(hits, bpm):
+    """A function from seconds to steps, which follows the track's own time. Records drift, so no fixed tempo fits."""
+    step = 60 / bpm / 4
+    loud = {p: max((h["level_db"] for h in hits if h["part"] == p), default=0) for p in {h["part"] for h in hits}}
+    use = [h for h in hits if h["level_db"] > loud[h["part"]] - 20]
+    t = np.array([h["time"] for h in use])
+    weight = np.array([3.0 if h["part"] in ("kick", "snare") else 1.0 for h in use])
+    every, phase = np.arange(0, t.max() + 2), []
+    for at in every:
+        near = np.abs(t - at) < 5
+        z = (weight[near] * np.exp(2j * np.pi * t[near] / step)).sum() / max(weight[near].sum(), 1e-9)
+        phase.append(np.angle(z) if near.sum() >= 8 and abs(z) > .5 else np.nan)
+    phase = np.array(phase)
+    known = ~np.isnan(phase)
+    if known.sum() < 5:
+        raise ValueError("no steady beat was found in it")
+    path = np.interp(every, every[known], np.unwrap(phase[known])) / (2 * np.pi)
+    return lambda s: s / step - float(np.interp(s, every, path))
+
+
+def placed(hits, bpm):
+    """Gives each hit its bar, step and lateness. Each hit comes with the bar and step the first capture would give
+    it: most of those agree on which step is the first. Where they don't, the snare's own place, 5 and 13, decides."""
+    steps = pulse(hits, bpm)
+    at = [steps(h["time"]) for h in hits]
+    votes = {}
+    for s, h in zip(at, hits):
+        if h["bar"] is not None and h["part"] in ("kick", "snare"):
+            v = round(s - (h["bar"] * 16 + h["step"] - 1))
+            votes[v] = votes.get(v, 0) + 1
+    most = max(votes.values())
+    top = max(h["level_db"] for h in hits if h["part"] == "snare") if any(h["part"] == "snare" for h in hits) else 0
+    backbeat = lambda v: sum(round(s - v) % 16 in (4, 12) for s, h in zip(at, hits)
+                             if h["part"] == "snare" and h["level_db"] > top - 12)
+    first = max((v for v in votes if votes[v] > most * .2), key=lambda v: (backbeat(v), votes[v]))
+    for s, h in zip(at, hits):
+        whole = round(s - first)
+        h["bar"], h["step"], h["late"] = whole // 16, whole % 16 + 1, round(s - first - whole, 3)
+
+
+def named(hits):
+    """Names every hit by its kind, and lists the kinds."""
+    bars = len({h["bar"] for h in hits})
+    of = {}
+    for h in hits:
+        of.setdefault(h["kind"], []).append(h)
+    groups = []
+    for kind, mine in sorted(of.items()):
+        part = mine[0]["part"]
+        level = lambda some: float(np.median([h["level_db"] for h in some]))
+        common = [k for k in of.values() if k[0]["part"] == part and len(k) >= max(FEWEST, bars / 2)]
+        main = bool(common) and max(common, key=level) is mine
+        on = np.mean([abs(h["late"]) < .2 for h in mine])
+        where = {(h["bar"], h["step"]) for h in mine}
+        again = np.mean([(b - 2, s) in where or (b + 2, s) in where for b, s in where])
+        luck = 1 - (1 - len(where) / bars / 16) ** 2
+        steady = len(mine) >= FEWEST and on > .8 and (main or again > max(.14, 2 * luck) or again > .8)
+        what = name(part, mine, main, steady)
+        for h in mine:
+            h["drum"] = what
+        group = {"kind": kind, "drum": what, "hits": len(mine), "on the steps": round(float(on), 2),
+                 "comes round again": round(float(again), 2)}
+        for key in ("level_db", "length_ms", "pitch_hz", "tonal", "strongest_hz", "bright_hz", "left_right"):
+            group[key] = round(float(np.median([h[key] for h in mine if h[key] is not None] or [0])), 2)
+        groups.append(group)
+    return groups
 
 
 def listed(parts, place):
-    """Every hit of every part, in kinds, each kind named. place(seconds) is (bar, step, late), or None."""
+    """Every hit of every part, in kinds. place(seconds) is (bar, step, late) as the first capture has it, or None."""
     drums = powers(sum(parts.values()).mean(1))
     metal = sum(parts[p] for p in METAL)             # one hat can be shared out between these, so it is looked for in all
-    hits, groups = [], []
+    hits = []
     for part, sound in [(p, s) for p, s in parts.items() if p not in METAL] + [("metal", metal)]:
         mono = sound.mean(1)
         found = find(powers(mono), drums)
@@ -231,17 +299,8 @@ def listed(parts, place):
                          **describe(sound, at, room)})
         for h, k in zip(here, kinds(here)):
             h["kind"] = f"{part} {k + 1}"
-        for k in sorted({h["kind"] for h in here}):
-            mine = [h for h in here if h["kind"] == k]
-            what = name(part, mine) if len(mine) >= FEWEST else None
-            for h in mine:
-                h["drum"] = what
-            group = {"kind": k, "drum": what, "hits": len(mine)}
-            for key in ("level_db", "length_ms", "pitch_hz", "tonal", "strongest_hz", "bright_hz", "left_right"):
-                group[key] = round(float(np.median([h[key] for h in mine if h[key] is not None] or [0])), 2)
-            groups.append(group)
         hits += here
-    return sorted(hits, key=lambda h: h["time"]), groups
+    return sorted(hits, key=lambda h: h["time"])
 
 
 def grid(saved, shift):
@@ -295,18 +354,26 @@ def one_track(folder, x, rate, split, out):
     first = max(0, int((start - .5) * RATE))
     drums = drums[first:int((start + length_of(folder) + 1) * RATE)]                       # this track and no other
     parts = split(drums)
-    hits, groups = listed(parts, grid(saved, lambda t: float(np.interp(t, times, shifts)) - first / RATE))
+    hits = listed(parts, grid(saved, lambda t: float(np.interp(t, times, shifts)) - first / RATE))
     out.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out / f"{folder.name}-curves.npz", **small(parts))
-    (out / f"{folder.name}.json").write_text(json.dumps(
-        {"bpm": saved["bpm"], "agreement": round(agree, 3), "tones_hz": [round(float(v)) for v in TONES],
-         "windows_s": WINDOWS, "kinds": groups, "hits": hits}))
-    print(f"\n{folder.name}: done in {time.time() - began:.0f} s", flush=True)
+    write(out / f"{folder.name}.json", {"bpm": saved["bpm"], "agreement": round(agree, 3),
+                                        "tones_hz": [round(float(v)) for v in TONES], "windows_s": WINDOWS,
+                                        "hits": hits})
+    print(f"Done in {time.time() - began:.0f} s", flush=True)
+    return start
+
+
+def write(file, track):
+    """Places and names the hits, and saves them."""
+    placed(track["hits"], track["bpm"])
+    groups = track["kinds"] = named(track["hits"])
+    file.write_text(json.dumps(track))
+    print(f"\n{file.stem}", flush=True)
     for g in sorted(groups, key=lambda g: -g["hits"]):
         if g["hits"] >= FEWEST:
             print(f"  {g['drum'] or 'not sure':11}{g['hits']:5} hits   {g['kind']:9}{g['length_ms']:5.0f} ms  "
                   f"{g['strongest_hz']:6.0f} Hz", flush=True)
-    return start
 
 
 def all_tracks(tracks, x, rate, split, out):
@@ -334,7 +401,13 @@ def main():
     a.add_argument("--out", type=Path, required=True)
     a.add_argument("--audio", type=Path, help="measure this recording instead of listening")
     a.add_argument("--settings", type=Path, default=HERE.parent / "settings.json")
+    a.add_argument("--again", action="store_true", help="place and name the saved hits again")
     a = a.parse_args()
+    if a.again:
+        for t in a.tracks:
+            file = a.out / f"{t.name}.json"
+            write(file, json.loads(file.read_text()))
+        return
     for t in a.tracks:
         if not (t / "hits.json").exists() or not (t / "curves.npz").exists():
             sys.exit(f"Nothing is saved for {t.name}.")
