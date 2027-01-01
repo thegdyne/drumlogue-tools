@@ -1,4 +1,22 @@
-# Drum Player
+# Seed Player and Drum Player
+
+Two plugins that play beats from a file on a real drum machine, in a DAW's time. They share this folder, and it builds Seed Player.
+
+## Seed Player
+
+Plays a set of whole beats on a Roland TR-6S, one after another. Each beat can be looped, broken down and rolled, made sparser or
+busier, and have its drums taken out and brought back.
+
+- It makes no sound itself: it sends MIDI. Put it on an instrument track, with the TR-6S as the MIDI output after it, on channel 10.
+  In Bitwig's HW Instrument: channel Keep, with MIDI Clock and Use MPE off.
+- It opens a beat file, `~/.config/Seed Player/beats.json` on Linux. `BeatFile.h` in `source/capsules/seed-player/` shows what is in
+  one. No beats come with it.
+- Each beat's sounds are a kit saved on the TR-6S beforehand, which the file names. The plugin chooses the kit and sets the levels.
+- `tools/seed/parity.mjs` checks it against the page it was made from, `source/capsules/seed-player/sketch/`, hit for hit.
+
+## Drum Player
+
+To build it, take the plugin's names, codes and `CAPSULE_DIR` in `CMakeLists.txt` from commit 4534a6a.
 
 A plugin that plays a Korg drumlogue from a DAW. It sets up the kit and the knobs, plays beats from a file in the
 DAW's time, and can be played from a Launchpad Mini: the kick from one beat, the snare from another, sparse to busy,
