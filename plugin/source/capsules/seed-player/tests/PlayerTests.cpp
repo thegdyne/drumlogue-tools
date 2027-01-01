@@ -119,13 +119,20 @@ TEST_CASE ("Seed Player: whole beats in a row, each with its kit just before it,
             CHECK (s.at - start < 5 * 96000);      // five bars, and no more
         CHECK (r.only (on).size() == r.only (off).size());
         CHECK (r.player.place().over);
-        // The new kit's levels, twice, and before its first hit the first time.
-        std::vector<long> levels;
+        // The new kit's levels, three times, and before its first hit the first time.
+        // Each time a little off first: the machine passes over a level it thinks it has already.
+        std::vector<Sent> levels;
         for (const auto& s : r.only (knob))
             if (s.first == 29)
-                levels.push_back (s.at - start);
-        REQUIRE (levels.size() == 2);
-        CHECK ((levels[0] < 192000 && levels[1] > 192000));
+                levels.push_back ({ s.at - start, s.status, s.first, s.second });
+        REQUIRE (levels.size() == 6);
+        CHECK ((levels[1].at < 192000 && levels[2].at > 192000));
+        for (std::size_t i = 0; i < 6; i += 2)
+        {
+            CHECK (levels[i].second == 81);
+            CHECK (levels[i + 1].second == 71);
+            CHECK (levels[i].at < levels[i + 1].at);
+        }
         // A hit ahead of the new beat's first bar comes on its line, with its own kit.
         long open = -1;
         for (const auto& s : r.only (on))
@@ -144,6 +151,7 @@ TEST_CASE ("Seed Player: stopped, it is silent, and play starts again", "[seed]"
     r.all.clear();
     r.stop (2000);
     CHECK (r.only (on).empty());
+    CHECK (r.only (program).empty());          // its kit is on, and a fader moved by hand stays where it is
     for (const auto& s : r.all)
         CHECK ((s.status == off || s.status == program || s.status == knob));
     r.all.clear();
@@ -156,12 +164,11 @@ TEST_CASE ("Seed Player: stopped, it is silent, and play starts again", "[seed]"
     CHECK (r.player.place().over);
     r.stop();
     CHECK (r.player.place().beat == 0);        // after the last, the set again
-    CHECK (r.player.kitNow() == 86);
+    CHECK (r.player.kitNow() == 85);           // and its kit
     r.beat = 0.0;
     r.all.clear();
     r.play (1.0);
-    CHECK (r.player.kitNow() == 85);
-    CHECK (r.only (program)[0].at <= r.only (on)[0].at);
+    CHECK (r.only (program).empty());
 }
 
 TEST_CASE ("Seed Player: a beat pressed plays from its top at the next quarter note", "[seed]")

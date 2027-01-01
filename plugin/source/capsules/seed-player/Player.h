@@ -61,12 +61,13 @@ public:
                 else
                     held[d] -= samples;
             }
-        for (auto& wait : levelsIn)
-            if (wait >= 0)
+        for (std::size_t i = 0; i < levelsIn.size(); ++i)
+            if (levelsIn[i] >= 0)
             {
-                if (wait < samples)
-                    sendLevels (wait);
-                wait = wait < samples ? -1 : wait - samples;
+                const bool due = levelsIn[i] < samples;
+                if (due)
+                    sendLevels (levelsIn[i], i % 2 == 0 ? nudge : 0);
+                levelsIn[i] = due ? -1 : levelsIn[i] - samples;
             }
         playing = goes;
         // In time order; what was added first stays first. By hand, as a library sort can ask for memory.
@@ -84,6 +85,7 @@ public:
 private:
     static constexpr double lead = 0.030;       // seconds before a beat's first hit that its kit is asked for
     static constexpr double shortNote = 0.040;
+    static constexpr int nudge = 10;            // the machine passes over a level it thinks it has, so each goes out this much off first
     struct Start
     {
         int beat = 0;
@@ -118,7 +120,10 @@ private:
             now = { shown.over ? 0 : shown.beat, 0 };
             levelsIn.fill (-1);
             stopped = 0;
-            setups = 1;
+            setups = 2;
+            // The kit is on already, and a fader moved by hand is left as it is. Only another beat's has to be chosen.
+            if (kit != tr6s::firstKit + now.beat)
+                chooseKit (now.beat, 0);
         }
         if (asked.beat >= 0 && asked.beat < static_cast<int> (set->beats.size()))
         {
@@ -223,16 +228,18 @@ private:
         kit = tr6s::firstKit + beat;
         levelsFor = beat;
         add (atSample, 0xc0 | tr6s::channel, kit, -1);
-        // A kit can bring the machine's own faders back. So the levels follow it, and again once it must have loaded.
-        levelsIn = { atSample + static_cast<int> (0.010 * sampleRate), atSample + static_cast<int> (0.300 * sampleRate) };
+        // A kit brings the machine's own faders back. So the levels follow it, and twice more once it must have loaded.
+        static constexpr std::array after { 0.010, 0.012, 0.300, 0.302, 1.000, 1.002 };
+        for (std::size_t i = 0; i < after.size(); ++i)
+            levelsIn[i] = atSample + static_cast<int> (after[i] * sampleRate);
     }
 
-    void sendLevels (int atSample) noexcept
+    void sendLevels (int atSample, int off) noexcept
     {
         const auto& levels = set->beats[static_cast<std::size_t> (levelsFor)].levels;
         for (std::size_t d = 0; d < levels.size(); ++d)
             if (levels[d] >= 0)
-                add (atSample, 0xb0 | tr6s::channel, tr6s::drums[d].level, levels[d]);
+                add (atSample, 0xb0 | tr6s::channel, tr6s::drums[d].level, levels[d] + off > 127 ? levels[d] - off : levels[d] + off);
     }
 
     void strike (const Hit& hit, int atSample, double each) noexcept
@@ -268,7 +275,7 @@ private:
     long firstBar = 0;             // nothing plays from a bar before this one
     Place shown;
     int stepNow = -1, kit = -1, levelsFor = 0;
-    std::array<int, 2> levelsIn {};
+    std::array<int, 6> levelsIn {};
     long stopped = 0;
     int setups = 0;
     bool playing = false;
