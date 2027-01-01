@@ -15,7 +15,7 @@ Everything runs in the `peculiar-juce-build` container (packaging/linux/Containe
 | `scripts/install.sh` | Installs the VST3 from `build-linux` (the dev build) on the synth box and checks its sha256 matches, then says to restart Bitwig with `rs synth 'systemctl --user -M synth@ restart synth-host.service'`; `BUILD=build-linux-release scripts/install.sh` installs the release build | After quick-vst3.sh |
 | `scripts/full-test.sh` | Every suite: Release (`build-linux`) and Debug (`build-linux-debug`) | When asked; CI runs the full suite on pull requests |
 | `scripts/release.sh` | The .deb (Standalone and VST3) and the VST3 tarball, with link-time optimisation, in `build-linux-release` | For a package |
-| `scripts/weight.sh` | Runs the built Standalone and says how much of a processor core the panel and the sound take. Fails over 60% and 30% | After release.sh, on the workstation, before a release |
+| `scripts/weight.sh` | Runs the built Standalone, playing itself silently with its knobs turning, and says how much of a processor core the panel and the sound take (`IDLE=1`: with nothing going on, to compare). A looper has nothing recorded in it. Fails over 60% and 30%, or if the app or its panel stops part way | After release.sh, on the workstation, before a release |
 | `scripts/build-linux.sh <plugin>...` | On the workstation: builds plugins' release files from their `<name>-next`, each in `~/src/<name>-linux`, and weighs them. `scripts/publish.sh` takes only what it passed | Before publishing |
 | `scripts/run-in-container.sh <command>` | Anything else in the container, e.g. `scripts/run-in-container.sh ./build-linux/Tests "[.write-controls-doc]"` | |
 
@@ -57,6 +57,8 @@ Exit codes: 0, every change reached the host on the audio thread (through `proce
 
 ## Why the build script edits JUCE
 JUCE opens WebKit and GTK by their development file names (`libwebkit2gtk-4.1.so`), which only exist when the `-dev` packages are installed. `scripts/container/cmake-build.sh` switches those to the runtime names (`.so.0`) for the build and puts the JUCE file back afterwards, so the submodule stays clean.
+
+JUCE sends the panel everything through a pipe, and when a signal comes half way through a message the rest of it is lost. The panel understands nothing after that, and dies. The same script mends it, so all of every message is sent. It stops the build if JUCE no longer has the line it changes.
 
 JUCE also has the panel never draw with the graphics card. The same script makes it read `PLUGIN_PANEL_GPU` from the environment when the panel opens: `1` always, `0` on demand (deprecated in WebKitGTK 2.54), anything else or unset never, as JUCE has it. The panel runs in a child process that gets the plugin's environment, so set it for the host or the Standalone:
 

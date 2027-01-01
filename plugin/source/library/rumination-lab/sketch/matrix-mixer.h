@@ -6,6 +6,7 @@
 #include "../sound/Lfo.h"
 #include "../sound/Lorenz.h"
 #include "../sound/MatrixMixer.h"
+#include "../sound/Modulation.h"
 #include "../sound/LevelFollower.h"
 #include "../sound/RiseFall.h"
 #include "../sound/TapeEcho.h"
@@ -126,8 +127,8 @@ private:
         lfos.time (now);
         slopes.set ({ where (rise), where (fall), where (curve), settings.cycle });
         loudness.set ({ where (followRise), where (followFall), where (gateAt) });
-        const auto turned = chaos.sources();
-        signals[drift] = { static_cast<double> (turned[0]), static_cast<double> (turned[1]), Signal::Shape::circle };
+        const auto round = planeOf (chaos);
+        signals[drift] = { round.a, round.b, Signal::Shape::circle };
         signals[wave1] = { lfos.one.at (0.0), 0.0, Signal::Shape::loop };
         signals[wave2] = { lfos.two.at (0.0), 0.0, Signal::Shape::loop };
         signals[follower] = { loudness.level() };
@@ -191,7 +192,7 @@ private:
         { 10, 3000, 0.4, 2, 0, 10, 3000 }, { 0, 1.1, 1, 0, 0.5, 0, 1.1 }, { 0, 1, 1, 0, 0.7, 0, 1 },
         { 20, 20000, 0.3, 3, 0, 20, 20000 }, { 0, 1, 1, 0, 0.6, 0, 1 }, { 0, 1, 1, 0, 0.7, 0, 1 },
         { 0.04, 4, 0.4, 3, 0, 0.04, 4 }, { -24, 24, 1, 0, 0.25, -24, 24 }, { 0.05, 5, 0.4, 3, 0, 0.02, 8 },
-        { 0.002, 20, 0.25, 3, 0, 0.0008, 60 }, { -1, 1, 1, 0, 0.5, -1, 1 }, { 0.002, 20, 0.25, 3, 0, 0.0008, 60 }, { -1, 1, 1, 0, 0.5, -1, 1 },
+        { 0.002, 100, 0.25, 3, 0, 0.0008, 100 }, { -1, 1, 1, 0, 0.5, -1, 1 }, { 0.002, 100, 0.25, 3, 0, 0.0008, 100 }, { -1, 1, 1, 0, 0.5, -1, 1 },
         { 0.001, 60, 0.2, 3, 0, 0.001, 60 }, { 0.001, 60, 0.2, 3, 0, 0.001, 60 }, { -1, 1, 1, 0, 0.5, -1, 1 },
         { 0.001, 60, 0.2, 3, 0, 0.001, 60 }, { 0.001, 60, 0.2, 3, 0, 0.001, 60 }, { 0.05, 1, 1, 0, 0.5, 0.05, 1 },
         { -1, 1, 1, 0, 0.5, -1, 1 }, { -1, 1, 1, 0, 0.5, -1, 1 }, { -1, 1, 1, 0, 0.5, -1, 1 }, { -1, 1, 1, 0, 0.5, -1, 1 } } };

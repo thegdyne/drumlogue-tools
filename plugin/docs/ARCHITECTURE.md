@@ -58,10 +58,15 @@ A capsule can have more than `read`, `prepare` and `process`; the list is in a c
 `setHostTime` is given all the host says about time (`engine/HostTime.h`: playing, tempo, place, bar, meter,
 cycle), each part only if the host gave it; the library's `Clock.h` takes it from there. One with
 `takeMoves` is asked after each `process` which parameters it wants set, and the plugin sets them
-as it does for a CC. One with `sendMidi` plays MIDI: it is asked after each `process` for its messages, which are all the
-host gets back; what came in isn't passed on. The plugin needs `NEEDS_MIDI_OUTPUT TRUE` in CMakeLists.txt. One with
-`noteIn` is given each note that comes in, before each `process`. One with `saveData` and `loadData` keeps data of its own with the project
+as it does for a CC. One with `saveData` and `loadData` keeps data of its own with the project
 (see State).
+
+One with `sendMidi` plays MIDI: after each `process` it calls `out (sample, bytes, how many)` for each message, in order.
+SysEx goes the same way, the whole message from `f0` to `f7`, any length. What came in is then not passed on, and a bypassed
+plugin sends nothing. It also needs `NEEDS_MIDI_OUTPUT TRUE` in `CMakeLists.txt`; without it the build stops and says so.
+`noteIn` and `sysexIn` are given notes and whole SysEx messages that come in, before each `process`. All of it is in
+`engine/MidiPorts.h`. As a CLAP the plugin hands its events to the host itself, since the CLAP wrapper drops SysEx; VST3 and
+AU go through JUCE. Whether a host passes SysEx on to a device is up to the host.
 
 ## State
 
@@ -155,6 +160,11 @@ message thread, reading atomics its `process` writes. `WebParameterSync` asks fo
 each frame (30 a second), and `PluginEditor::sendLive` sends the lists that changed, rounded to
 4 decimals. The page gets them with `plugin.onLive((values, changed) => ...)`. Nothing is sent
 until the page asks, and everything is sent again after a frame the page never answered.
+
+A capsule that makes pictures in `process` (a waveform, bars) should make them only while someone can see them. With
+`pageOpen (bool)` it is told, on the message thread, when its page starts taking `live` and when the window closes: keep
+that in an atomic, false to begin with, and leave the pictures out while it is false. Hold Music drew its waveform on the
+sound thread with the window shut, and its slowest blocks took 16% of their time instead of 2%. A debug build always says open.
 
 ## Debug sessions
 

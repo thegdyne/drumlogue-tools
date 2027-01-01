@@ -23,19 +23,19 @@ include(JUCEDefaults)
 # output (Pamplejuce_artefacts, Pamplejuce_VST3), never in a host, so it stays.
 set(PROJECT_NAME "Pamplejuce")
 # What DAWs display, and the bundle file names (Plugin Starter.vst3).
-set(PRODUCT_NAME "Drum Player")
+set(PRODUCT_NAME "Seed Player")
 set(COMPANY_NAME "Rumination Lab")
 # Also the CLAP id.
-set(BUNDLE_ID "com.ruminationlab.drumplayer")
+set(BUNDLE_ID "com.ruminationlab.seedplayer")
 # Four characters each. The manufacturer code is the company's, the same for every plugin.
 # The plugin code must differ from every other plugin of the company's (Time Looper is TmLp).
 set(PLUGIN_MANUFACTURER_CODE "Rmlb")
-set(PLUGIN_CODE "DrPl")
+set(PLUGIN_CODE "SdPl")
 
 # The capsule this plugin builds: its folder, with the fixed file names Parameters.h, Capsule.h,
 # midi-map.json, ui/ and tests/ (source/capsules/example/Capsule.h). The only line to
 # change for another capsule.
-set(CAPSULE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/source/capsules/drum-player")
+set(CAPSULE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/source/capsules/seed-player")
 
 # Change me! Set the plugin formats you want built
 # Valid choices: AAX Unity VST VST3 AU AUv3 Standalone
@@ -90,7 +90,7 @@ juce_add_plugin("${PROJECT_NAME}"
     # MIDI in for MIDI learn: an AU "MIDI-controlled effect" (aumf); an aufx effect gets no
     # MIDI (docs/SPEC.md, MIDI control). Still an audio effect slot in Logic.
     NEEDS_MIDI_INPUT TRUE
-    # MIDI out: it plays the drumlogue.
+    # A plugin that plays MIDI (a capsule with sendMidi, source/engine/MidiPorts.h) also needs NEEDS_MIDI_OUTPUT TRUE here.
     NEEDS_MIDI_OUTPUT TRUE
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
     FORMATS "${FORMATS}"
@@ -127,6 +127,10 @@ file(GLOB_RECURSE CapsuleFiles CONFIGURE_DEPENDS "${CAPSULE_DIR}/*.cpp" "${CAPSU
 list(FILTER CapsuleFiles EXCLUDE REGEX "^${CAPSULE_DIR}/tests/")
 target_sources(SharedCode INTERFACE ${SourceFiles} ${CapsuleFiles})
 target_include_directories(SharedCode INTERFACE "${CAPSULE_DIR}")
+# CLAP's own headers, for the events a plugin sends itself (source/engine/MidiPorts.h). Headers only: the CLAP is built as before.
+set(CLAP_EXTENSIONS "${CMAKE_CURRENT_SOURCE_DIR}/modules/clap-juce-extensions")
+target_include_directories(SharedCode SYSTEM INTERFACE "${CLAP_EXTENSIONS}/include"
+    "${CLAP_EXTENSIONS}/clap-libs/clap/include" "${CLAP_EXTENSIONS}/clap-libs/clap-helpers/include")
 
 # The standalone app on Linux starts at 48000 Hz and 512 samples: JUCE's own starts at 8000 and 16 there.
 if (UNIX AND NOT APPLE AND TARGET "${PROJECT_NAME}_Standalone")

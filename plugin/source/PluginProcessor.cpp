@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "engine/HostTime.h"
+#include "engine/MidiPorts.h"
 #include "engine/StateData.h"
 #include "params/MidiMap.h"
 #include "params/TypedValue.h"
@@ -185,9 +186,14 @@ namespace
 //   void takeMoves (out)                         calls out (parameter, value) after each process, for
 //                                                  controls the capsule moves itself
 //   void sendMidi (out)                            calls out (sample, bytes, how many) after each process, for the
-//                                                  MIDI it plays. What came in is then not passed on
+//                                                  MIDI it plays, in order. SysEx too: the whole message, f0 to f7. What
+//                                                  came in is then not passed on. Needs NEEDS_MIDI_OUTPUT TRUE in
+//                                                  CMakeLists.txt (engine/MidiPorts.h)
 //   void noteIn (note, velocity)                   each note that comes in, before each process; velocity 0 is let go
+//   void sysexIn (std::span<const std::uint8_t>)   each SysEx message that comes in, whole, before each process
 //   void live (out)                                calls out (name, span of floats) for its page
+//   void pageOpen (bool)                         told on the message thread when its page starts and stops taking what
+//                                                  live gives, so pictures only the page sees are made only then
 //   void saveData (std::vector<std::uint8_t>&) const   its own data, saved with the project after the
 //                                                  parameters (engine/StateData.h): on the message thread
 //   void loadData (std::span<const std::uint8_t>)  given that back when a project opens (empty if it
@@ -214,11 +220,9 @@ concept TakesHostTime = requires (C& c, const engine::HostTime& time) { c.setHos
 template <typename C>
 concept MovesControls = requires (C& c) { c.takeMoves ([] (const auto&, float) {}); };
 template <typename C>
-concept SendsMidi = requires (C& c) { c.sendMidi ([] (int, const std::uint8_t*, int) {}); };
-template <typename C>
-concept TakesNotes = requires (C& c) { c.noteIn (60, 100); };
-template <typename C>
 concept ShowsLive = requires (C& c) { c.live ([] (const char*, std::span<const float>) {}); };
+template <typename C>
+concept KnowsPage = requires (C& c) { c.pageOpen (true); };
 template <typename C>
 concept KeepsData = requires (C& c, const C& k, std::vector<std::uint8_t>& out) {
     k.saveData (out);
@@ -374,40 +378,21 @@ void passMoves (C& c, Set&& set) noexcept
 }
 
 template <typename C>
-void passNotes (C& c, const juce::MidiBuffer& midi) noexcept
-{
-    if constexpr (TakesNotes<C>)
-    {
-        // Raw bytes, so nothing is built or allocated.
-        for (const auto meta : midi)
-            if (meta.numBytes >= 3 && ((meta.data[0] & 0xf0) == 0x90 || (meta.data[0] & 0xf0) == 0x80))
-                c.noteIn (meta.data[1] & 0x7f, (meta.data[0] & 0xf0) == 0x90 ? meta.data[2] & 0x7f : 0);
-    }
-    else
-        juce::ignoreUnused (c, midi);
-}
-
-// `midi` is what the host gets back: only what the capsule sends, or nothing from one that is bypassed.
-template <typename C>
-void passMidiOut (C& c, juce::MidiBuffer& midi, int samples, bool bypassed) noexcept
-{
-    if constexpr (SendsMidi<C>)
-    {
-        midi.clear();
-        if (!bypassed)
-            c.sendMidi ([&] (int at, const std::uint8_t* bytes, int size) { midi.addEvent (bytes, size, std::clamp (at, 0, std::max (0, samples - 1))); });
-    }
-    else
-        juce::ignoreUnused (c, midi, samples, bypassed);
-}
-
-template <typename C>
 void collectLive (C& c, PluginProcessor::LiveValues& values)
 {
     if constexpr (ShowsLive<C>)
         c.live ([&] (const char* name, std::span<const float> list) { values.emplace_back (name, std::vector<float> (list.begin(), list.end())); });
     else
         juce::ignoreUnused (c, values);
+}
+
+template <typename C>
+void tellPageOpen (C& c, bool open)
+{
+    if constexpr (KnowsPage<C>)
+        c.pageOpen (open);
+    else
+        juce::ignoreUnused (c, open);
 }
 
 #ifdef PLUGIN_DEBUG_LOG
@@ -434,7 +419,7 @@ PluginProcessor::PluginProcessor()
       parameters (*this, nullptr, stateType, makeParameterLayout()),
       learn (midiTargets (*this))
 {
-    const auto add = [this] (const auto* p) { values.emplace_back (p, &raw (parameters, p->id)); };
+    const auto add = [this] (const auto* p) { values.add (p, &raw (parameters, p->id)); };
     for (const auto* p : capsule::param::floats)
         add (p);
     for (const auto* p : capsule::param::stepped)
@@ -453,15 +438,15 @@ PluginProcessor::PluginProcessor()
             return list;
         },
         [this] { return debugReadings (dsp); });
+    tellPageOpen (dsp, true);   // the log reads what the page would, with the window closed too
 #endif
     startTimer (10);
 }
 
 float PluginProcessor::value (const void* parameter) const noexcept
 {
-    for (const auto& [key, atomic] : values)
-        if (key == parameter)
-            return atomic->load (std::memory_order_relaxed);
+    if (const auto* found = values.find (parameter))
+        return found->load (std::memory_order_relaxed);
     jassertfalse;
     return 0.0f;
 }
@@ -520,9 +505,8 @@ juce::var PluginProcessor::positionForText (const juce::String& id, const juce::
     const auto describeAt = [&] (float position) {
         const auto moved = parameter->convertFrom0to1 (position);
         const auto get = [&] (const auto& entry) {
-            for (const auto& [k, atomic] : values)
-                if (k == &entry)
-                    return atomic == target ? moved : atomic->load (std::memory_order_relaxed);
+            if (const auto* found = values.find (&entry))
+                return found == target ? moved : found->load (std::memory_order_relaxed);
             jassertfalse;
             return 0.0f;
         };
@@ -660,6 +644,9 @@ bool PluginProcessor::acceptsMidi() const
    #endif
 }
 
+// Without it the host is never told, and nothing the capsule sends arrives.
+static_assert (! engine::midi::Sends<capsule::Capsule> || JucePlugin_ProducesMidiOutput, "This capsule has sendMidi: put NEEDS_MIDI_OUTPUT TRUE in CMakeLists.txt");
+
 bool PluginProcessor::producesMidi() const
 {
    #if JucePlugin_ProducesMidiOutput
@@ -690,6 +677,21 @@ PluginProcessor::LiveValues PluginProcessor::liveValues()
     debugLog->pageTook (list);
 #endif
     return list;
+}
+
+bool PluginProcessor::supportsOutboundEvents() { return engine::midi::Sends<capsule::Capsule>; }
+
+void PluginProcessor::addOutboundEventsToQueue (const clap_output_events* out, const juce::MidiBuffer& midi, int offset)
+{
+    engine::midi::pushToClap (out, midi, offset);
+}
+
+void PluginProcessor::pageOpen (bool open)
+{
+#ifdef PLUGIN_DEBUG_LOG
+    open = true;
+#endif
+    tellPageOpen (dsp, open);
 }
 
 int PluginProcessor::getNumPrograms()
@@ -786,18 +788,19 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
     passTempo (dsp, getPlayHead());
     passHostTime (dsp, getPlayHead());
-    passNotes (dsp, midi);
+    engine::midi::passIn (dsp, midi);
     dsp.process (left, right, samples, capsule::Capsule::read (getter()));
-    passMidiOut (dsp, midi, samples, false);
+    engine::midi::passOut (dsp, midi, samples, false);
 #ifdef PLUGIN_DEBUG_LOG
     debugLog->levels (loudestIn, buffer.getMagnitude (0, samples));
     const engine::DebugLog::Because because { *debugLog, engine::debug::By::plugin };
 #endif
-    // `values` is in the host's parameter order.
+    // all() is in the host's parameter order.
     passMoves (dsp, [this] (const auto& entry, float value) {
-        const auto at = std::find_if (values.begin(), values.end(), [&] (const auto& v) { return v.first == &entry; });
-        if (at != values.end())
-            if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (getParameters().getUnchecked (static_cast<int> (at - values.begin()))))
+        const auto& all = values.all();
+        const auto at = std::find_if (all.begin(), all.end(), [&] (const auto& v) { return v.first == &entry; });
+        if (at != all.end())
+            if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (getParameters().getUnchecked (static_cast<int> (at - all.begin()))))
                 setFromAudioThread (*p, p->convertTo0to1 (value));
     });
 }
@@ -813,7 +816,7 @@ void PluginProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, ju
     if (getTotalNumInputChannels() == 1)
         buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
     delayDry (buffer, true);
-    passMidiOut (dsp, midi, buffer.getNumSamples(), true);
+    engine::midi::passOut (dsp, midi, buffer.getNumSamples(), true);
 }
 
 bool PluginProcessor::hasEditor() const

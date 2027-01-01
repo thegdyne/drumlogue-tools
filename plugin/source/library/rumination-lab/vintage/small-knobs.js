@@ -10,6 +10,9 @@
 //   const c = Lab.controls([...own, ...Vintage.smallKnobs.controls(spec)]);      // <id>_amt, -1 to 1, and <id>_by, 0 for nothing
 //   const small = Vintage.smallKnobs(c, { ...spec, name, say, through, held, changed });
 //   small.beside(face, "cutoff", size);             // on a dial's face, `size` across: puts it at the lower right, clear of the dial
+//                                                   // where another panel wants it elsewhere: beside(face, id, size, box, { x, y, half }), its
+//                                                   // middle and half its width, on the face. Then the room is yours to see to.
+//   small.onGrid(grid.el, { cell: 100 });           // on every knob of a patchGrid that is in moved, in the corner between four of them
 //   small.out(lamps.out, "from_lfo1");              // what is pressed to pick a mover. small.sound(el) is for an Out that is a sound
 //   small.ready();
 //   small.show(levels);                             // about 30 times a second: what each mover sends now, -1 to 1, in movers' order
@@ -43,6 +46,7 @@
     const amountOf = id => c[id + "_amt"].getScaledValue(), by = id => c[id + "_by"].getScaledValue(), whose = k => movers[k - 1];
     let aim = 0;                 // the mover whose Out is pressed, from 1; 0 is none
     let marked = [];
+    const first = `Press an Out first, such as ${(movers.find(m => m.colour === "lfo") ?? movers[0]).name}'s, then turn this small knob`;
     let hand = null;             // the small knob being turned, and what moved it as the hand took it
 
     const numberOf = mover => { const at = movers.findIndex(m => m.id === mover); if (at < 0) throw new Error(`smallKnobs: ${mover} isn't in movers`); return at + 1; };
@@ -81,7 +85,7 @@
         if (!far) mover.setScaledValue(0);
         else if (aim) mover.setScaledValue(aim);
         else if (!by(id) && same) mover.setScaledValue(same);
-        else if (!by(id)) { amount.reset(); say("Press an Out first, such as LFO 1's, then turn this small knob"); return; }
+        else if (!by(id)) { amount.reset(); say(first); return; }
         const k = by(id);
         amount.name = k ? `${whose(k).name} > ${name(id)}` : `Small knob for ${name(id)}`;
         say(k ? tell(id) : `Nothing moves ${name(id)} by its small knob`);
@@ -93,10 +97,10 @@
     return {
       light, by,
       // A small knob on a dial's face, a box `box` wide with a dial `size` across in its middle. Gives the room it takes at the right.
-      beside(face, id, size, box = face.offsetWidth) {
-        const { x, y, spare } = place(box, size), el = Vintage.knob(c[id + "_amt"], { size: 2 * half, kind: "pointer" }).el.querySelector(".v-face");
+      beside(face, id, size, box = face.offsetWidth, at = null) {
+        const usual = place(box, size), { x, y } = at ?? usual, spare = at ? 0 : usual.spare, wide = at?.half ?? half, el = Vintage.knob(c[id + "_amt"], { size: 2 * wide, kind: "pointer" }).el.querySelector(".v-face");
         el.classList.add("v-lively", "small-knob");
-        Object.assign(el.style, { left: x - half + "px", top: y - half + "px" });
+        Object.assign(el.style, { left: x - wide + "px", top: y - wide + "px" });
         el.dataset.param = id + "_amt";
         knobs[id] = el;
         face.classList.add("small-box");
@@ -111,11 +115,17 @@
         el.addEventListener("click", () => {
           const k = by(id);
           if (before !== amountOf(id)) return;
-          if (!k) { say(aim ? `Turn this and ${whose(aim).name} moves ${name(id)}` : "Press an Out first, such as LFO 1's, then turn this small knob"); return; }
+          if (!k) { say(aim ? `Turn this and ${whose(aim).name} moves ${name(id)}` : first); return; }
           if (aim && aim !== k) say(`${whose(k).name} moves ${name(id)}. Turn this to give it to ${whose(aim).name}`);
           else { aimAt(aim ? 0 : k); say(tell(id)); }
         });
         return spare;
+      },
+      // On the grid's own knobs. The corner of a cell is as far from all four knobs round it as it can be, so it is as big as stays clear of
+      // their rings there. reach: how far a knob's ring goes from its middle.
+      onGrid(el, { cell, reach = 0.48 * cell }) {
+        const wide = Math.min(half, Math.floor(cell * Math.SQRT1_2 - reach - 5));
+        el.querySelectorAll(".v-cross").forEach(cross => { if (moved.includes(cross.dataset.param)) this.beside(cross, cross.dataset.param, 0, cell, { x: cell, y: cell, half: wide }); });
       },
       out(el, mover) {
         const k = numberOf(mover), lamp = el.firstElementChild;
@@ -126,7 +136,7 @@
         (outs[mover] ??= []).push(el);
         el.addEventListener("click", () => {
           aimAt(aim === k ? 0 : k);
-          say(aim ? `${whose(k).name}: now turn the small knob beside a dial` : `${whose(k).name} is let go. What it moves stays as it is`);
+          say(aim ? `${whose(k).name}: now turn a small knob` : `${whose(k).name} is let go. What it moves stays as it is`);
         });
       },
       // An Out that carries sound can't move a dial by itself, so it says what it is for.
@@ -157,7 +167,7 @@
       asking: () => {
         if (!aim) return "";
         const list = goes(aim).map(name);
-        return `${whose(aim).name} moves ${list.length > 3 ? list.length + " dials" : list.join(", ") || "nothing yet"}. Turn a small knob to add one`;
+        return `${whose(aim).name} moves ${list.length > 3 ? list.length + " things" : list.join(", ") || "nothing yet"}. Turn a small knob to add one`;
       }
     };
   }

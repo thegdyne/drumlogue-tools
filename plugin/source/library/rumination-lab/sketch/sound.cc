@@ -21,6 +21,7 @@ scoped_lock (mutex&) -> scoped_lock<mutex>;
 #include "../sound/Buffer.h"
 #include "../sound/Capacitors.h"
 #include "../sound/Chorus.h"
+#include "../sound/ComplexOscillator.h"
 #include "../sound/Compressor.h"
 #include "../sound/Crush.h"
 #include "../sound/Deck.h"
@@ -31,6 +32,7 @@ scoped_lock (mutex&) -> scoped_lock<mutex>;
 #include "../sound/Flanger.h"
 #include "../sound/Fold.h"
 #include "../sound/Freeze.h"
+#include "../sound/Grains.h"
 #include "../sound/Heat.h"
 #include "../sound/Input.h"
 #include "../sound/Isolator.h"
@@ -38,12 +40,17 @@ scoped_lock (mutex&) -> scoped_lock<mutex>;
 #include "../sound/Limiter.h"
 #include "../sound/Looper.h"
 #include "../sound/Lorenz.h"
+#include "../sound/Melody.h"
 #include "../sound/Modulation.h"
 #include "../sound/Reverb.h"
 #include "../sound/Rossler.h"
 #include "../sound/Slip.h"
 #include "../sound/Sloths.h"
+#include "../sound/SpringTank.h"
 #include "../sound/TapeEcho.h"
+#include "../sound/SynthVoice.h"
+#include "../sound/Wander.h"
+#include "../sound/Wash.h"
 #include "../sound/Whalesong.h"
 #include "../sound/Window.h"
 #include "delay-no-more-3.h"
@@ -80,12 +87,42 @@ void run (Block& block, int n)
     }
 }
 
-// With a clock of its own, as a sketch has no host.
+// One clock for a whole page, when it asks for one (lab.clock): its ticks for this block, for every part that follows it.
+struct Song
+{
+    Clock clock;
+    Clock::Now ticks[most / tickSamples];
+};
+Song song;
+
+// A part's clock, as a sketch has no host: its own at its own tempo, or the page's one, at a tempo of 0.
+struct Timekeeper
+{
+    void prepare (double rate) { clock.prepare (rate); }
+    void alone (double bpm)
+    {
+        together = bpm <= 0.0;
+        if (! together)
+            clock.alone (bpm);
+    }
+    void block (const engine::HostTime& host, bool sync)
+    {
+        next = 0;
+        if (! together)
+            clock.block (host, sync);
+    }
+    Clock::Now tick (int n) { return together ? song.ticks[next++] : clock.tick (n); }
+
+    Clock clock;
+    bool together = false;
+    std::size_t next = 0;
+};
+
 template <typename Block>
 struct Clocked
 {
     Block filter;
-    Clock clock;
+    Timekeeper clock;
     double rate = 48000.0;
 };
 template <typename Block>
@@ -116,11 +153,28 @@ using FlangerSketch = Clocked<Flanger>;
 struct LfoSketch
 {
     Lfo lfo;
-    Clock clock;
+    Timekeeper clock;
     double rate = 48000.0;
 };
 using EchoSketch = Clocked<Echo>;
 using TapeSketch = Clocked<TapeEcho>;
+
+// The complex oscillator, its pitches gliding over a block, as they are given once a block.
+struct ComplexSketch
+{
+    ComplexOscillator voice;
+    ComplexOscillator::Settings now;
+    float hzA = 110.0f, hzB = 165.0f;   // where they are going
+};
+
+// The melody player, with a clock of its own to stand in for the host's.
+struct MelodySketch
+{
+    Melody melody;
+    Timekeeper clock;
+    hooks::Thrower thrower { 1 };
+    double rate = 48000.0;
+};
 }
 
 extern "C"
@@ -134,6 +188,82 @@ EXPORT ("buffers") float* buffers (int which)
 EXPORT ("reverb_new") Reverb* reverbNew (double rate) { auto* b = new Reverb; b->prepare (rate); return b; }
 EXPORT ("reverb_set") void reverbSet (Reverb* b) { b->set ({ value (0), value (1), value (2), value (3), value (4), whole (5), isOn (6) }); }
 EXPORT ("reverb_run") void reverbRun (Reverb* b, int n) { run (*b, n); }
+
+EXPORT ("wash_new") Wash* washNew (double rate) { auto* b = new Wash; b->prepare (rate, Random { 1 }.stream ("wash")); return b; }
+EXPORT ("wash_set") void washSet (Wash* b)
+{
+    b->set ({ .size = value (0), .dense = value (1), .regen = value (2), .tone = value (3), .index = value (4), .speed = value (5), .mix = value (6), .style = whole (7), .change = whole (8), .hold = isOn (9) });
+}
+EXPORT ("wash_run") void washRun (Wash* b, int n) { run (*b, n); }
+
+EXPORT ("complex_new") ComplexSketch* complexNew (double rate) { auto* b = new ComplexSketch; b->voice.prepare (rate); return b; }
+EXPORT ("complex_set") void complexSet (ComplexSketch* b)
+{
+    b->hzA = value (0);
+    b->hzB = value (1);
+    b->now.morph = value (2);
+    b->now.fold = value (3);
+    b->now.mod = value (4);
+    b->now.damp = value (5);
+    b->now.way = static_cast<ComplexOscillator::Way> (whole (6));
+    b->now.master = static_cast<ComplexOscillator::Master> (whole (7));
+}
+EXPORT ("complex_run") void complexRun (ComplexSketch* b, int n)
+{
+    const auto fromA = b->now.hzA, fromB = b->now.hzB;
+    for (int i = 0; i < n; ++i)
+    {
+        if (i % tickSamples == 0)
+        {
+            const auto far = std::min (1.0f, static_cast<float> (i + tickSamples) / static_cast<float> (n));
+            b->now.hzA = fromA * std::pow (b->hzA / fromA, far);
+            b->now.hzB = fromB * std::pow (b->hzB / fromB, far);
+            b->voice.set (b->now);
+        }
+        outL[i] = outR[i] = b->voice.tick();
+    }
+}
+EXPORT ("complex_restart") void complexRestart (ComplexSketch* b) { b->now.hzA = b->hzA; b->now.hzB = b->hzB; b->voice.set (b->now); b->voice.restart(); }
+
+// The grain cloud. mix is 1 for only the grains.
+EXPORT ("grains_new") Grains* grainsNew (double rate) { auto* b = new Grains; b->prepare (rate, Random { 1 }.stream ("grains")); return b; }
+EXPORT ("grains_set") void grainsSet (Grains* b)
+{
+    b->set ({ .density = value (0), .time = value (1), .size = value (2), .shape = value (3), .pitch = value (4), .timeRandom = value (5), .feedback = value (6), .mix = value (7), .frozen = isOn (8) });
+}
+EXPORT ("grains_run") void grainsRun (Grains* b, int n) { run (*b, n); }
+
+// Slow drift and a quick flicker (Wander.h): the seconds since last time, then its speed and shake.
+EXPORT ("wander_new") Wander* wanderNew (double seed) { auto* b = new Wander; b->start (Random { static_cast<std::uint32_t> (seed) }.stream ("wander")); return b; }
+EXPORT ("wander_run") double wanderRun (Wander* b, double seconds, double speed, double shake) { b->set ({ speed, shake }); b->advance (seconds); return b->now(); }
+EXPORT ("wander_free") void wanderFree (Wander* b) { delete b; }
+
+// The synth voice (SynthVoice.h): one struck note at a time, the same on both sides.
+struct VoiceSketch { SynthVoice voice; };
+EXPORT ("voice_new") VoiceSketch* voiceNew (double rate) { auto* b = new VoiceSketch; b->voice.prepare (rate, Random { 1 }.stream ("voice")); return b; }
+EXPORT ("voice_set") void voiceSet (VoiceSketch* b)
+{
+    b->voice.set ({ .model = static_cast<SynthVoice::Model> (whole (0)), .frequency = value (1), .harmonics = value (2), .timbre = value (3), .morph = value (4), .decay = value (5), .colour = value (6) });
+}
+EXPORT ("voice_strike") void voiceStrike (VoiceSketch* b, double hz, double force) { b->voice.strike (hz, force); }
+EXPORT ("voice_release") void voiceRelease (VoiceSketch* b) { b->voice.release(); }
+EXPORT ("voice_run") void voiceRun (VoiceSketch* b, int n) { for (int i = 0; i < n; ++i) outL[i] = outR[i] = b->voice.tick().left; }
+EXPORT ("voice_free") void voiceFree (VoiceSketch* b) { delete b; }
+
+// For a page that swaps its parts while it plays: gives one's memory back.
+EXPORT ("wash_free") void washFree (Wash* b) { delete b; }
+EXPORT ("grains_free") void grainsFree (Grains* b) { delete b; }
+EXPORT ("complex_free") void complexFree (ComplexSketch* b) { delete b; }
+EXPORT ("spring_free") void springFree (SpringTank* b) { delete b; }
+EXPORT ("whalesong_free") void whalesongFree (Whalesong* b) { delete b; }
+EXPORT ("heat_free") void heatFree (Heat* b) { delete b; }
+EXPORT ("crush_free") void crushFree (Crush* b) { delete b; }
+EXPORT ("echo_free") void echoFree (EchoSketch* b) { delete b; }
+
+EXPORT ("spring_new") SpringTank* springNew (double rate) { auto* b = new SpringTank; b->prepare (rate, Random { 1 }.stream ("spring")); return b; }
+EXPORT ("spring_set") void springSet (SpringTank* b) { b->set ({ .mix = value (0), .leak = value (1), .drive = value (2), .feedback = value (3) }); }
+EXPORT ("spring_run") void springRun (SpringTank* b, int n) { run (*b, n); }
+EXPORT ("spring_kick") void springKick (SpringTank* b, float force) { b->kick (force); }
 
 // The echoes: their settings in order, then the tempo. seconds and playing: the time it is going to, and which length that is.
 EXPORT ("echo_new") EchoSketch* echoNew (double rate) { return clocked<Echo> (rate); }
@@ -502,6 +632,93 @@ EXPORT ("breakup_run") void breakupRun (Breakups* b, int n)
 
 // delay-no-more-3.h: for each delay in turn its ms, feedback, back, pass, in and level, then Grit, Width, Mix, Chip and Faults. Back:
 // where each one's time has got to, how loud each is, and how fast its chip's clock runs.
+// The page's one clock, once a block, before the parts that follow it. Back: where the song is, in quarter notes.
+EXPORT ("clock_new") void clockNew (double rate) { song.clock.prepare (rate); }
+static double songTicks (int n)
+{
+    for (int done = 0; done < n; done += tickSamples)
+        song.ticks[done / tickSamples] = song.clock.tick (tickSamples);
+    return song.ticks[0].beat;
+}
+EXPORT ("clock_run") double clockRun (double bpm, int n)
+{
+    song.clock.alone (bpm);
+    song.clock.block ({}, true);
+    return songTicks (n);
+}
+// The same, told where the song is by something else that keeps time, as a DAW would. Its bars are given in pairs, so a two bar riff
+// starts on the first of a pair and not on whichever bar it joined.
+EXPORT ("clock_follow") double clockFollow (double bpm, double beat, int n)
+{
+    song.clock.alone (bpm);
+    song.clock.block ({ .playing = true, .bpm = bpm, .beats = beat, .meter = engine::HostTime::Meter { 8, 4 } }, true);
+    return songTicks (n);
+}
+
+EXPORT ("melody_new") MelodySketch* melodyNew (double rate, std::uint32_t seed)
+{
+    auto* b = new MelodySketch;
+    b->rate = rate;
+    b->clock.prepare (rate);
+    b->melody.prepare (Random { seed }.stream ("melody"));
+    b->thrower = hooks::Thrower { seed };
+    return b;
+}
+EXPORT ("melody_free") void melodyFree (MelodySketch* b) { delete b; }
+EXPORT ("melody_set") void melodySet (MelodySketch* b, std::uint32_t seed)
+{
+    b->melody.set ({ .seed = seed, .style = whole (0), .part = whole (1), .key = whole (2), .scale = whole (3), .octave = whole (4), .busy = value (5), .change = value (6), .repeat = isOn (7), .bars = whole (8), .rest = whole (9) });
+    b->clock.alone (static_cast<double> (value (10)));
+}
+EXPORT ("melody_throw") std::uint32_t melodyThrow (MelodySketch* b) { return b->thrower.next(); }
+// Starting it starts the song from its top.
+EXPORT ("melody_play") void melodyPlay (MelodySketch* b, int on)
+{
+    if (on != 0 && ! b->melody.playing())
+        b->clock.prepare (b->rate);
+    b->melody.play (on != 0);
+}
+// One block. values: where the song is in quarter notes, whether it plays, how far through its two bars it is, bars until it is back, how
+// many events, then for each on or off, samples into the block, note and force.
+EXPORT ("melody_run") void melodyRun (MelodySketch* b, int n)
+{
+    b->clock.block ({}, true);
+    auto count = 0;
+    for (int done = 0; done < n;)
+    {
+        const auto some = std::min (tickSamples, n - done);
+        const auto now = b->clock.tick (some);
+        if (done == 0)
+            values[0] = static_cast<float> (now.beat);
+        b->melody.time (now);
+        for (const auto& e : b->melody.tick (some))
+        {
+            auto* v = values + 5 + 4 * count++;
+            v[0] = e.isOn ? 1.0f : 0.0f;
+            v[1] = static_cast<float> (done + e.at);
+            v[2] = static_cast<float> (e.midi);
+            v[3] = static_cast<float> (e.force);
+        }
+        done += some;
+    }
+    values[1] = b->melody.playing() ? 1.0f : 0.0f;
+    values[2] = static_cast<float> (b->melody.place());
+    values[3] = static_cast<float> (b->melody.restsFor());
+    values[4] = static_cast<float> (count);
+}
+// Its notes as they stand, for drawing: how many, and in values for each its beat, note, and whether it is the riff's own.
+EXPORT ("melody_line") int melodyLine (MelodySketch* b)
+{
+    auto* v = values;
+    for (const auto& step : b->melody.line())
+    {
+        *v++ = static_cast<float> (step.beat);
+        *v++ = static_cast<float> (b->melody.midi (step));
+        *v++ = step.isOwn ? 1.0f : 0.0f;
+    }
+    return static_cast<int> (b->melody.line().count);
+}
+
 EXPORT ("dnm3_new") DelaysSketch* dnm3New (double rate) { auto* b = new DelaysSketch; b->prepare (rate); return b; }
 EXPORT ("dnm3_run") void dnm3Run (DelaysSketch* b, int n)
 {
@@ -524,7 +741,7 @@ EXPORT ("dnm3_run") void dnm3Run (DelaysSketch* b, int n)
 
 // matrix-mixer.h: 16 sends a column at a time, 4 sources, 4 targets, the controls in Target's order, the filter's type, Freeze,
 // each LFO's length and shape, what triggers the envelope, its Cycle, what the follower follows, what each Adjust takes in, and the echo's length.
-// Then the small knobs, in Target's order: all their amounts, then what moves each, into Source.
+// Then the small knobs, in Target's order: all their amounts, then what moves each, into Source. Then the grid's own small knobs the same way, a column at a time.
 EXPORT ("mixer_new") MixerSketch* mixerNew (double rate) { auto* b = new MixerSketch; b->prepare (rate); return b; }
 EXPORT ("mixer_run") void mixerRun (MixerSketch* b, int n)
 {
@@ -556,11 +773,17 @@ EXPORT ("mixer_run") void mixerRun (MixerSketch* b, int n)
         one.amount = static_cast<double> (*v++);
     for (auto& one : s.grid.direct)
         one.source = static_cast<std::size_t> (*v++);
+    for (auto& column : s.grid.sendDirect)
+        for (auto& one : column)
+            one.amount = static_cast<double> (*v++);
+    for (auto& column : s.grid.sendDirect)
+        for (auto& one : column)
+            one.source = static_cast<std::size_t> (*v++);
     b->set (s);
     run (*b, n);
     // Back: how loud the four sounds are, what the columns send, where the controls are, what the movements send, and for each LFO
     // where it is, how fast, and a picture of one turn. Then the envelope's place, what goes into the follower, and the envelope's picture. Last, how loud
-    // what goes into the output, the echo, the filter and the freeze is.
+    // what goes into the output, the echo, the filter and the freeze is, and where the grid's knobs are, a column at a time.
     v = values;
     for (std::size_t k = 0; k < MixerSketch::soundCount; ++k)
         *v++ = static_cast<float> (b->where().loudness (k));
@@ -583,6 +806,9 @@ EXPORT ("mixer_run") void mixerRun (MixerSketch* b, int n)
     v += MixerSketch::pictureSize;
     for (std::size_t k = 0; k < MixerSketch::soundCount; ++k)
         *v++ = static_cast<float> (b->entering (k));
+    for (const auto& column : b->where().sends())
+        for (const auto knob : column)
+            *v++ = static_cast<float> (knob);
 }
 
 EXPORT ("input_new") Input* inputNew (double rate) { auto* b = new Input; b->prepare (rate); return b; }

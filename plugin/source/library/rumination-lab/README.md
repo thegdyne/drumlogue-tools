@@ -24,14 +24,17 @@ A panel must never take the processor from the music. On Linux nothing but the p
 
 - Nothing is drawn again unless it has changed. A page that draws by itself uses `Lab.eachFrame(draw)`, and returns early when nothing is new.
 - What moves by itself goes through `Lab.inTurn(el, draw)`; words and numbers that change by themselves through `Lab.write(el, text)`, in an `.own-box` of a fixed size.
+- The screen (a canvas in `.display` or `.screen`) and the rest of the panel are never drawn in the same frame, or Linux paints everything between them: that took Sloth No More to 96% of a core. Never draw one from your own `requestAnimationFrame`: `?check` fails it.
+- How fast is set on the page. Nothing: about 15 times a second each, or 30 for a screen that moves alone. `<html data-turn="14">`: twice that. `data-screen-turns="3"` as well: the screen three times for each of the panel's. Start with nothing, and raise it only while `scripts/weight.sh` passes.
+- A mark that follows the sound (a dot on a ring, a fader's line) is drawn through `Lab.onlyNew(draw)`, so one that hasn't moved costs nothing.
 - Move things with `transform`, never `left`, `bottom` or `width`: those make the browser measure the whole page again.
 - No `filter` on anything big, and no wide soft `box-shadow` on or under anything that moves. A shadow that never moves belongs in the rendered picture.
 - Rendered pictures are kept no bigger than twice the size they are shown at.
-- `?check` on the sketch, then `scripts/weight.sh` on the built plugin, before it goes to anyone: panel 60% of a core at most, sound 30%.
+- `?check` on the sketch, then `scripts/weight.sh` on the built plugin, before it goes to anyone: panel 60% of a core at most, sound 30%. It is weighed while it plays and its knobs turn: what a page draws of its own (lamps, rings, numbers) has to follow these rules too, or it fails there.
 
 ## Sound (`sound/`)
 
-Header-only C++ (`Grains` has a `.cpp` too), namespace `rumination`. Each has `prepare (sampleRate)` and can be used alone.
+Header-only C++ (`Grains` and `SynthVoice` have a `.cpp` too), namespace `rumination`. Each has `prepare (sampleRate)` and can be used alone.
 
 | File | What it is |
 |---|---|
@@ -93,6 +96,7 @@ Header-only C++ (`Grains` has a `.cpp` too), namespace `rumination`. Each has `p
 | `Reed.h` | An exciter: a moving reed with the tongue, its bite as it catches, and a slipping lip. A duduk's, or with other numbers a clarinet's |
 | `Tube.h` | A resonator: a straight tube open at the far end, with a vent. Slides or leaps to a new length |
 | `Resonator.h` | Rings when something hits it: a sound going in, or a note plucking it. Six types (bars and bells, sympathetic strings, one string, FM, strings in chords, a string in a room), 1 to 4 notes, Frequency, Structure, Brightness, Damping and Position. Written from Emilie Gillet's own engine (MIT licence, kept in the file) and identical to it: `sketch/check-resonator.sh` plays both and compares. Chords by Bryan Noll. The module's name isn't for a panel or a release. 24 samples late at 48 kHz. See The resonator below |
+| `SynthVoice.h` | A synth voice with 24 models: filtered and folded waves, three banks of FM presets, wavetables, chords, speech, grains, noise, a string, bars and drums. All played from the same four dials, and an instrument offers the ones it wants. `about` has each one's name and what its dials do, for a panel. The engine is Emilie Gillet's own code (MIT licence, `sound/synth-voice/`), and `sketch/check-voice.sh` compares the two. The module's name isn't for a panel or a release. See The synth voice below |
 | `OneRate.h` | Runs something that only works at 48 kHz in a plugin at any rate, so it sounds the same at all of them |
 | `Movement.h` | What moves a note: slurs, leaps, vibrato in surges, leaning in and giving way |
 | `Noise.h` | Air that isn't note: hiss in bursts with the reed, a puff, what is left at the end, and the breath in |
@@ -140,6 +144,7 @@ Sync says whether a part can keep time with the song: with the DAW's tempo, or t
 | **Sources** | | | |
 | `Hiss`, `Velvet`, `Crackle`, `Hum`, `Chip` |  | Sound, movement | No time |
 | `ComplexOscillator` | Pitch A and B in Hz, `restart()` | Sound | No time |
+| `SynthVoice` | Notes, movement | Sound | No time |
 | `Melody` |  | Notes | In time only |
 | `Lfo` |  | Movement | Free or in time |
 | `Lorenz`, `Rossler`, `Sloths`, `Wander` |  | Movement | Free only |
@@ -306,6 +311,27 @@ out = resonator.tick (in);
 - It is big (about 220 KB). Keep it as a member of the plugin.
 - `sketch/resonator.html` is it to play, made by `sketch/build-resonator.sh`. `tests/Resonator.cpp` holds it to a take of the original.
 
+### The synth voice
+
+```cpp
+voice.prepare (rate, random.stream ("voice"));
+voice.set ({ .model = SynthVoice::Model::folder, .harmonics = 0.3 });
+voice.move ({ .bend = semitones });                // movement, added to the settings
+voice.strike (hz, force);                          // from Melody, or keys
+voice.release();                                   // only the three FM banks hear it
+out = voice.tick().left;                           // right is another side of the same sound, not the other half of a pair
+```
+
+- An instrument offers the models it wants: a switch with four, say, each a `Model`. They all load, about 220 KB in the plugin, and only the one chosen runs.
+- `about[model]` is its name, what Harmonics, Timbre and Morph do in it, and what comes out on the right.
+- `drones`: it plays without stopping and a strike only moves it to a note. Off, it is silent until struck.
+- Decay and Colour are how a strike dies away. `timbreByStrike`, `pitchByStrike` and `morphByStrike` are how far it moves each on the way.
+- Chip holds a struck note until the next unless `timbreByStrike` is off 0. A panel without that dial should set it.
+- `picked()` is the FM preset (0 to 31) or the chord (0 to 10), to show. In those Harmonics goes in steps.
+- Changing the model is a cut, as on the module. Turn it down first if it is sounding.
+- Silent for half a second, it rests and takes next to nothing. Struck bars takes the most: about ten times Two waves.
+- `sketch/voice.html` is it to play, with every model, made by `sketch/build-voice.sh`. `tests/SynthVoice.cpp` holds it to a take of the original.
+
 ## Panel (`page/`)
 
 `lab.js` makes the controls, `lab.css` draws the rest, `parts/` has the rendered pictures.
@@ -392,7 +418,7 @@ waits for the bar. `Reading::restarting` (RTZ), `joining` (Speed back at 1) and 
 Every new control needs the question asked: when does moving this change nothing?
 **Grey means it can't be used**, and nothing else: a slice's controls before there are any slices (`dim-key`). What can be set ready for later
 stays bright, and says in words what it is waiting for. And whatever a grid can pick is never blocked while it is being patched, grey or not;
-`?check` fails a panel where it is.
+`?check` fails a panel where it is. A part can bring a check of its own: `Lab.check.also (fn)`.
 
 **MIDI.** The fixed set (UC4 setup 15, the plugin's two groups) in panel order. First group: encoders 21 to 28 the
 window (Position, Size, Speed, Pitch, Grain, Pan, FX Send, then Input), faders 51 to 57 Level, the Space's Size, Decay,
@@ -432,11 +458,13 @@ them is part of playing it, with a small knob beside every dial as well (below).
 The rules, all from Gareth playing it:
 - A name says section, then control. Sources and targets are picked the same way: press the name, then click the thing.
 - Every knob starts at 0, and Example holds a pattern to start from. A column shouldn't start on a source that needs an input.
-- The same source in two or more columns gives each its own phase of it, spread evenly from 0 degrees.
+- The same source in two or more columns gives each its own phase of it, spread evenly from 0 degrees. Give a chaos's two sides by `planeOf`
+  (`Modulation.h`): the Lorenz's own x and y go nearly together, so columns at 90 degrees would too.
 - Coupling is how much of it is at work. At 0 nothing moves. It can be moved by the grid, but never up from 0.
 - Each source has an amount, -1 to 1, and an offset (`Signal::amount`, `offset`): turn it down, upside down, or move its whole swing.
   They belong to the source, on its own pane, so the grid stays one knob to a crossing.
-- A control shows where it has been moved to only while a row is patched to it. Each source has its own display on the screen.
+- A control shows movement only while something moves it: a send or a small knob is turned up into it. `moved (null)` says nothing does, and every mark
+  then draws nothing; a number is where it has been moved to. `?check` turns every one, moved and not, and looks. Each source has its own display on the screen.
 - A column whose source has nothing coming in says so.
 
 A pushed target stops at the end of its `Travel`; it doesn't turn back, as the standard modulation does.
@@ -446,11 +474,11 @@ Sine of Our Times still has its own copy, from before this one.
 ## The small knobs
 
 Moving a dial with no column or row used up, from Times of Our Sines. The standard for any panel with more than one mover.
-`sketch/matrix-mixer.html` has one on all 27 of its dials.
+`sketch/matrix-mixer.html` has one on all 27 of its dials, and on all 16 of its grid's knobs.
 
 | File | What it does |
 |---|---|
-| `sound/PatchGrid.h` | `Settings::direct`, one to a target: how far, -1 to 1, and which source. `MatrixMixer.h` has it too. At 0 the sound is exactly what it was |
+| `sound/PatchGrid.h` | `Settings::direct`, one to a target: how far, -1 to 1, and which source. `MatrixMixer.h` has it too. `Settings::sendDirect` is the same for each of the grid's own knobs. At 0 the sound is exactly what it was |
 | `vintage/small-knobs.js`, `small-knobs.css` | `Vintage.smallKnobs.controls (spec)` its controls, `<id>_amt` and `<id>_by`; `Vintage.smallKnobs (c, spec)` the small knobs and the Outs that are pressed |
 
 The rules, from Gareth playing it:
@@ -464,6 +492,11 @@ The rules, from Gareth playing it:
 - A dial that can't be moved just now (a rate that is in time) shows a dotted ring and says why (`held`).
 - Its lit ring stays clear of the dial's own. `beside` puts it there, and gives the room it takes.
 - The grid's Reset lets go of all of them (`also`). In a plugin, give the capsule's Reset the same list.
+- **On a grid's own knobs too** (Gareth, 31 Dec 2026, from Rack: "feels perfect"): one mover opens and closes several sends, with no column used up. They
+  sit in the corner between four knobs, and the knob's ring shows where its send is now. One on a knob whose job changes, sound to movement or back, lets go.
+  `Vintage.patchGrid.sends`, `grid.joins` and `small.onGrid` do the panel's side, `Patch::amounts` and `movedBy` (`params/PatchButtons.h`) the capsule's.
+- **An LFO that is played goes to 100 Hz, or 1/128 in time** (Gareth, 31 Dec 2026): `lengths: Lab.LFO_LENGTHS`, and its `Travel` up to 100. A sweep, such as
+  a chorus's, stays at 1/16. A send that a small knob moves is smoothed over 2 ms, not 10, or a fast LFO would be lost in it.
 - With Coupling, they go as far as it is set. A mover can move another: each is moved by where the others were a moment before, and all stop at -1 and 1.
 
 ## The matrix mixer

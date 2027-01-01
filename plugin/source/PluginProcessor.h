@@ -1,12 +1,15 @@
 #pragma once
 
 #include <Capsule.h>
+#include "engine/ControlValues.h"
 #include "engine/DebugLog.h"
 #include "engine/DryDelay.h"
 #include "engine/MidiLearn.h"
+#include <clap-juce-extensions/clap-juce-extensions.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 class PluginProcessor : public juce::AudioProcessor,
+                        public clap_juce_extensions::clap_juce_audio_processor_capabilities,
                         private juce::Timer
 {
 public:
@@ -29,6 +32,9 @@ public:
     bool acceptsMidi() const override;
     bool producesMidi() const override;
     bool isMidiEffect() const override;
+    // As a CLAP, a plugin that sends MIDI hands the host its events itself (engine/MidiPorts.h).
+    bool supportsOutboundEvents() override;
+    void addOutboundEventsToQueue (const clap_output_events* out, const juce::MidiBuffer& midi, int offset) override;
     double getTailLengthSeconds() const override;
 
     int getNumPrograms() override;
@@ -61,6 +67,8 @@ public:
     // playheads. Named lists of numbers. Message thread; the editor asks at the frame rate.
     using LiveValues = std::vector<std::pair<juce::String, std::vector<float>>>;
     LiveValues liveValues();
+    // The page has started, or stopped, taking them: passed on to a capsule that wants to know (its pageOpen()). Message thread.
+    void pageOpen (bool open);
     // False for a control the capsule lists in notSaved: a project neither saves nor loads it.
     static bool isSaved (const juce::String& id);
     // Installs a mapping MIDI learn has caught. Message thread, on a 10 ms timer; public so
@@ -90,8 +98,8 @@ private:
     }
 
     juce::AudioProcessorValueTreeState parameters;
-    // (parameter table entry, its atomic value), built once in the constructor.
-    std::vector<std::pair<const void*, const std::atomic<float>*>> values;
+    // Each parameter table entry's atomic value, built once in the constructor.
+    engine::ControlValues values;
     // For each parameter, the ones a CC for it may move instead, by the selector's position (a
     // capsule's midiShared); empty for most.
     std::vector<std::vector<int>> sharedTargets;

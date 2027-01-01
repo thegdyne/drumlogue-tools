@@ -54,6 +54,8 @@ Lab.sketch = (() => {
         this.out.left.set(at(2)); this.out.right.set(at(3));
         return this.out;
       }
+      // Gives its memory back, for a page that swaps parts while it plays. Don't use it after.
+      free() { wasm[this.name + "_free"]?.(this.self); }
     }
 
     const lab = {
@@ -72,6 +74,55 @@ Lab.sketch = (() => {
       show: (name, value) => { shown[name] = value; },
       add: (name, value) => { (shown[name] ??= []).push(value); },   // every one of them reaches the page, in a list
       reverb: () => new Block("reverb", { size: 1, decay: 1, preDelayMs: -1, brightness: 0.5, shimmer: 0.4, type: 3, freeze: false }),
+      // The playable reverb (Wash.h): size, dense, regen and speed 0-1, tone and index -1 to 1, mix, style 0 limit 1 distort 2 shimmer,
+      // change (what the tail does when size or dense moves) 0 blend 1 glide 2 jump, hold.
+      wash: () => new Block("wash", { size: 0.5, dense: 0, regen: 0.3, tone: 0, index: 0, speed: 0.5, mix: 0.5, style: 0, change: 1, hold: false }),
+      // The complex oscillator (ComplexOscillator.h): hzA, hzB, morph, fold, mod and damp 0-1, way 0 push 1 stack 2 burst, master 0 none
+      // 1 A restarts B 2 B restarts A. It takes no sound: run() gives the next block. restart() starts both again, as a note can.
+      complex() {
+        const b = new Block("complex", { hzA: 110, hzB: 165, morph: 0, fold: 0, mod: 0, damp: 0, way: 0, master: 0 }), run = b.run.bind(b);
+        b.run = () => run(silent);
+        b.restart = () => wasm.complex_restart(b.self);
+        return b;
+      },
+      // Slow drift with a quick flicker on top (Wander.h): run(speed 0-1, shake 0-1) gives where it is, -1 to 1.
+      wander(seed = 1) {
+        const self = wasm.wander_new(seed);
+        return { run: (speed = 0.4, shake = 0) => wasm.wander_run(self, 128 / sampleRate, speed, shake), free: () => wasm.wander_free(self) };
+      },
+      // The synth voice (SynthVoice.h): model 0-23, frequency as a MIDI note, harmonics, timbre, morph, decay, colour 0-1. strike(hz, force)
+      // plays a note and release() lets it go. Silent until it is struck.
+      voice() {
+        const b = new Block("voice", { model: 8, frequency: 48, harmonics: 0.5, timbre: 0.5, morph: 0.5, decay: 0.5, colour: 0 });
+        const run = b.run.bind(b), nothing = pair(), tell = () => { if (b.changed) { Object.values(b.settings).forEach((v, i) => { at(5)[i] = number(v); }); wasm.voice_set(b.self); b.changed = false; } };
+        b.run = () => run(nothing); b.strike = (hz, force = 1) => { tell(); wasm.voice_strike(b.self, hz, force); }; b.release = () => wasm.voice_release(b.self);
+        return b;
+      },
+      // The grain cloud (Grains.h): density 0-1 (0.5 is none, left steady, right by chance), time, size, shape, pitch 0-1 (0.5 as it
+      // was), timeRandom -1 to 1, feedback, mix, frozen.
+      grains: () => new Block("grains", { density: 0.8, time: 0.25, size: 0.75, shape: 2 / 3, pitch: 0.5, timeRandom: 0, feedback: 0, mix: 1, frozen: false }),
+      // The spring tank (SpringTank.h). kick(force) knocks it: 0 a fingertip, 0.5 a knuckle, 1 a good shake.
+      spring() {
+        const b = new Block("spring", { mix: 0.5, leak: 1, drive: 0, feedback: 0 });
+        b.kick = force => wasm.spring_kick(b.self, force);
+        return b;
+      },
+      // One clock for the whole page: run(bpm) once a block, before the parts, gives where the song is in quarter notes. A part whose bpm is 0
+      // follows it, so all of them are on the same beat.
+      // run(bpm, song): with a song, it follows that instead: { beat, at, bpm }, the beat it is on at a time of the sound's own clock (Lab.midiClock,
+      // and heardAt below). It lands there, then leans by a quarter at most to stay there. Under 80 ms past a bar line it starts from the line, so the first note isn't lost.
+      clock() {
+        wasm.clock_new(sampleRate);
+        let beat = null;
+        const land = (to, perSecond) => { const bar = 4 * Math.floor(to / 4); return to - bar < 0.08 * perSecond ? bar : to; };
+        return { run(bpm, song = null) {
+          if (!song) { beat = null; return wasm.clock_run(bpm, 128); }
+          const perSecond = song.bpm / 60, step = 128 / sampleRate * perSecond, to = song.beat + (currentTime - song.at) * perSecond;
+          if (beat === null || Math.abs(to - beat - step) > 0.1 * perSecond) beat = land(to, perSecond);
+          else { beat += step; beat += Math.max(-0.25 * step, Math.min(0.25 * step, 0.01 * (to - beat))); }
+          return wasm.clock_follow(song.bpm, beat, 128);
+        } };
+      },
       // The echoes keep time with bpm when every is into Lab.DIVISIONS; -1 is free, at seconds. seconds() is the time it is going
       // to, and playing() which length that is: one over 3 s is halved until it fits.
       echo() {
@@ -386,9 +437,42 @@ Lab.sketch = (() => {
           const [place, hears] = next(2);
           out.envelope = { place, hears, picture: next(128) };
           out.entering = next(4);
+          out.sends = next(16);
           return out;
         };
         return out;
+      },
+      // The melody player (Melody.h), which gives notes and no sound, on a clock of its own: a sketch has no host. set({ seed 0 to 1048575,
+      // style 0 Riffs 1 Rolling, part 0 Question 1 Answer 2 Both, key 0-11 from C, scale 0 Mixolydian 1 Dorian 2 Minor 3 Phrygian,
+      // octave, busy, change 0-1, repeat, bars 1-2, rest 0-7, bpm }); play(on), from the song's top; dice() gives the next seed. run() gives
+      // events, each { isOn, at (samples into the block), midi, hz, force 0-1 }, beat (the song, in quarter notes, always moving), playing,
+      // place (0 to 8, in quarter notes) and restsFor (bars until it is back). line() is its notes now, { beat, midi, isOwn }, to draw.
+      melody(seed = 1) {
+        const self = wasm.melody_new(sampleRate, seed), out = { events: [], beat: 0, playing: false, place: 0, restsFor: 0 };
+        const settings = { style: 0, part: 0, key: 9, scale: 2, octave: -1, busy: 0.5, change: 0, repeat: true, bars: 2, rest: 0, bpm: 120 };
+        let riff = 1, changed = true;
+        return {
+          set(more) {
+            for (const key in more) {
+              if (key === "seed") { if (riff !== more.seed) { riff = more.seed; changed = true; } continue; }
+              if (!(key in settings)) throw new Error(`melody has no setting called "${key}". It has: seed, ${Object.keys(settings).join(", ")}`);
+              if (settings[key] !== more[key]) { settings[key] = more[key]; changed = true; }
+            }
+            if (changed) { Object.values(settings).forEach((v, i) => { at(5)[i] = number(v); }); wasm.melody_set(self, riff >>> 0); changed = false; }
+            return this;
+          },
+          free: () => wasm.melody_free(self),
+          play(on) { wasm.melody_play(self, on ? 1 : 0); return this; },
+          dice: () => wasm.melody_throw(self) >>> 0,
+          line() { const n = wasm.melody_line(self), v = at(5); return Array.from({ length: n }, (_, i) => ({ beat: v[3 * i], midi: v[3 * i + 1], isOwn: v[3 * i + 2] > 0.5 })); },
+          run() {
+            wasm.melody_run(self, 128);
+            const v = at(5);
+            out.beat = v[0]; out.playing = v[1] > 0.5; out.place = v[2]; out.restsFor = v[3];
+            out.events = Array.from({ length: v[4] }, (_, i) => { const e = 5 + 4 * i; return { isOn: v[e] > 0.5, at: v[e + 1], midi: v[e + 2], hz: 440 * 2 ** ((v[e + 2] - 69) / 12), force: v[e + 3] }; });
+            return out;
+          }
+        };
       },
       // The three delays, in a ring (delay-no-more-3.h). run (input, values): for each delay its ms, feedback, back, pass, in and level, then
       // Grit, Width, Mix, Chip and Faults. ms is where each one's time has got to, loud how loud it is, and pace how fast its chip's clock runs.
@@ -735,7 +819,95 @@ Lab.sketch = (() => {
     }));
     on("stop", () => { stop(); lit(""); });   // tails ring on
     midi(controls, text => say("midi", text));
+    // When what the sound makes at 0 on its own clock is heard, on the page's (ms): the average of the last few seconds, as each reading is a few ms
+    // out. A gap in the sound moves it, and then it starts again.
+    let readings = [], strays = 0;
+    function zeroHeard() {
+      if (!node || context.state !== "running") return null;
+      const { contextTime = 0, performanceTime = 0 } = context.getOutputTimestamp?.() ?? {};
+      const zero = contextTime > 0 && performanceTime > 0 ? performanceTime - 1000 * contextTime : performance.now() - 1000 * (context.currentTime - (context.outputLatency || context.baseLatency || 0));
+      const mean = () => readings.reduce((sum, r) => sum + r, 0) / readings.length;
+      if (readings.length > 10 && Math.abs(zero - mean()) > 25) { if (++strays < 6) return mean(); readings = []; }
+      strays = 0; readings.push(zero); if (readings.length > 200) readings.shift();
+      return mean();
+    }
+    // heardAt(ms): the time on the sound's own clock, in seconds, of what is heard at a time of the page's; null with the sound off. tell(id, value)
+    // puts anything in the c that process() sees.
+    const heardAt = ms => { const zero = zeroHeard(); return zero === null ? null : (ms - zero) / 1000; }, tell = (id, value) => node?.port.postMessage([id, value]);
     // start(): switches the sound on with nothing coming in, for a sketch with a Play button of its own. Call it from a click.
-    return { start: async () => { try { say("error", ""); await start(); } catch (error) { say("error", `${error.name}: ${error.message}`); } } };
+    return { heardAt, tell, start: async () => { try { say("error", ""); await start(); } catch (error) { say("error", `${error.name}: ${error.message}`); } } };
   };
 })();
+
+// Follows MIDI clock from anything that sends it: 24 ticks a quarter note, Start, Stop, Continue, and Song Position. const clock = Lab.midiClock();
+// give hear() every MIDI message (it says whether it was one of these). following(now) says whether there is a song to follow, bpm is its tempo, and
+// beatAt(ms) where it is in quarter notes, at a time of performance.now()'s.
+// Song Position may come while it plays, just before the tick it names: opened in the middle of a song, that is how bar 1 is found. It counts 1024 bars and
+// goes round. The tempo and place are the line through the last 192 ticks at most, so one late tick moves nothing; ticks that agree on another line start a new one.
+// Each port is followed by itself, and the first to play is the boss until it stops, so a machine that only ticks is no trouble.
+Lab.midiClock = () => {
+  const PER_BEAT = 24, ROUND = 16384 * 6, MOST = 192, LEAST = 3, AGREE = 4, STRAY = 3, GONE = 500;   // the last two in ms
+  // The line through some ticks { i, t }: when tick 0 was, and how long one lasts.
+  const lineOf = list => {
+    const n = list.length, mi = list.reduce((s, k) => s + k.i, 0) / n, mt = list.reduce((s, k) => s + k.t, 0) / n;
+    let over = 0, under = 0; for (const { i, t } of list) { over += (i - mi) * (t - mt); under += (i - mi) ** 2; }
+    const each = over / under; return { each, zero: mt - each * mi };
+  };
+  const isTempo = each => each > 60000 / 300 / PER_BEAT && each < 60000 / 20 / PER_BEAT;
+  const isStraight = (list, { each, zero }) => isTempo(each) && list.every(k => Math.abs(k.t - zero - each * k.i) < STRAY / 2);
+  function follower() {
+    let i = 0, last = -1e9, line = null, ticks = [], strays = [], shift = null, playing = false, stopped = false, tempo = 0, toldAt = 0, asked = false;   // asked: told to play or where, and no tick yet
+    const settle = () => {
+      if (ticks.length < LEAST) return;
+      line = lineOf(ticks);
+      if (!isTempo(line.each)) { line = null; ticks = ticks.slice(-1); return; }
+      // Told in steps, as an echo in time would waver with every hair's breadth.
+      const bpm = 60000 / PER_BEAT / line.each, n = ticks.length;
+      if (!tempo || Math.abs(bpm / tempo - 1) > (n >= 8 ? 0.0005 : 0.02) || n >= 2 * toldAt) { tempo = bpm; toldAt = n; }
+    };
+    const forget = () => { line = null; ticks = []; strays = []; tempo = toldAt = 0; };
+    return {
+      tick(t) {
+        if (t - last > GONE) { forget(); if (!stopped && !asked) { playing = false; shift = null; } }
+        last = t; asked = false;
+        const k = { i: i++, t };
+        if (line && Math.abs(t - line.zero - line.each * k.i) > STRAY) {
+          strays.push(k); if (strays.length > 24) strays.shift();
+          const some = strays.slice(-AGREE);
+          if (some.length === AGREE && (isStraight(some, lineOf(some)) || strays.length === 24)) { ticks = some; strays = []; toldAt = 4; settle(); }
+          return;
+        }
+        strays = []; ticks.push(k); if (ticks.length > MOST) ticks.shift();
+        settle();
+      },
+      start() { asked = true; shift = -i; playing = true; stopped = false; },
+      go() { asked = true; shift ??= -i; playing = true; stopped = false; },
+      stop() { playing = false; stopped = true; },
+      // The place of the next tick. Nearest to where it should be, as the count goes round.
+      place(sixteenths) {
+        const to = 6 * sixteenths; asked = true;
+        if (shift === null) shift = to - i;
+        else { const off = to - (i + shift); shift += off - ROUND * Math.round(off / ROUND); }
+        if (!stopped) playing = true;
+      },
+      get playing() { return playing; },
+      following: now => playing && shift !== null && line !== null && now - last < GONE,
+      gone: now => now - last >= GONE,
+      get bpm() { return tempo; },
+      beatAt: ms => ((ms - line.zero) / line.each + shift) / PER_BEAT
+    };
+  }
+  const ports = new Map(); let boss = null;
+  return {
+    hear({ data: [status, low = 0, high = 0], timeStamp, target }) {
+      if (![0xf2, 0xf8, 0xfa, 0xfb, 0xfc].includes(status)) return false;
+      const name = target?.id ?? "", one = ports.get(name) ?? ports.set(name, follower()).get(name), t = timeStamp || performance.now();
+      if (status === 0xf8) one.tick(t); else if (status === 0xf2) one.place(low + 128 * high); else if (status === 0xfa) one.start(); else if (status === 0xfb) one.go(); else one.stop();
+      if (one.playing && !one.gone(t) && (!boss?.playing || boss.gone(t))) boss = one;
+      return true;
+    },
+    following: (now = performance.now()) => boss?.following(now) ?? false,
+    get bpm() { return boss?.bpm ?? 0; },
+    beatAt: ms => boss.beatAt(ms)
+  };
+};

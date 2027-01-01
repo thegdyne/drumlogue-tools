@@ -5,6 +5,34 @@ The starter's releases: each heading is a tag, `starter-<version>`, on the merge
 
 ## Unreleased
 
+- A capsule can play MIDI with `sendMidi`, SysEx of any length included, and hear notes and SysEx with `noteIn` and `sysexIn`
+  (`engine/MidiPorts.h`). The CLAP wrapper dropped SysEx, so a CLAP now hands over its own events. The MIDI out and the notes are from
+  Drum Player. A capsule with none of these is as it was.
+- Library: Drift in three or more columns of the matrix mixer moves each in its own time. Two a quarter turn apart were 0.88 alike, and are now about 0.
+- Library: the name plate carries its own font, Gelasio, for a computer with no Georgia. A bare Linux drew it in Greek letters. With Georgia, nothing changed.
+- `scripts/weight.sh` fails an app, or a panel, that stops while it is weighed. It passed Sloth No More at 7% on 1 January 2027.
+- Library: on Linux a panel's screen can move faster than the rest of it: `<html data-turn="14" data-screen-turns="3">`. A screen that moves alone has every
+  turn, and a canvas in `.screen` counts as one (only `.display` did). `Lab.onlyNew` draws a mark only when it has moved. `?check` fails a screen drawn
+  outside `Lab.inTurn` and `Lab.eachFrame`. From Sloth No More and Spectral Five, which took 96% and 66% of a core.
+- Library: a control on a patchable grid shows movement only while something moves it. The grid says `moved (null)` when nothing does (it sent an old
+  place before, and that was drawn), and `Vintage.dial`, `Lab.knob` and `Lab.fader` draw no mark for it. A ring of your own must take null too.
+  `grid.send` does the same for the grid's own knobs. `?check` proves it on any panel with a grid. No sound changed.
+- Library: a small knob on each of a patchable grid's own knobs, so a mover opens and closes a send (`Settings::sendDirect` in `PatchGrid.h` and
+  `MatrixMixer.h`). With them at 0 both sound exactly as they did. `sketch/matrix-mixer.html` has all 16, and its LFOs go to 100 Hz, or 1/128 in time
+  (`Lab.LFO_LENGTHS`).
+- `scripts/weight.sh` weighs a plugin while it plays, with its knobs turning, and in silence. Idle was too easy: Rack passed at 34% and took far more in use.
+- A capsule with `pageOpen (bool)` is told when its window opens and closes, so it can leave out pictures nobody sees.
+- Library: `Drive.h` rests at 0 dB and below, where it changes nothing. Turned up it sounds as it did.
+- A plugin with many controls spends much less time finding their values (`engine/ControlValues.h`).
+- Linux: a message to the panel is always sent whole. One cut short by a signal could kill the panel (from Rack, 31 December 2026).
+- Library: a sketch can have one clock for the whole page, `lab.clock()`: any part whose `bpm` is 0 follows it, so they are all on the same beat.
+- Library: a sketch can be played by the melody player: `lab.melody()`. `Melody.h` and `Hooks.h` are untouched.
+- Library: a small knob can be put anywhere on a dial's face, for a panel that spaces its own. Where it isn't told, nothing changed.
+- Library: a sketch can use the spring tank, `lab.spring()`, with `kick()` to knock it, and the complex oscillator, `lab.complex()`.
+- Library: a sketch can use Wash: `lab.wash()`, with every setting it has.
+- Library: `SynthVoice.h`, a synth voice with 24 models, all played from the same four dials: an instrument offers the ones it wants. Its engine is
+  Emilie Gillet's own code, whole (MIT licence, `sound/synth-voice/`), and identical to it at every setting, but that it can't read past its tables.
+  `sketch/voice.html` is it to play.
 - Library: `ComplexOscillator.h`, two oscillators that push, stack or burst, with Morph, Fold, Mod and Damp, built from measurements of a
   hardware one. `sketch/complex.html` is it to play, laid out as the module is, with the module's own recordings beside it.
 - Library: `SpringTank.h`, a real spring tank built from measurements of one: two springs, the drip, the jangle and the ring, with

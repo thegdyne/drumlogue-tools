@@ -26,6 +26,7 @@ window.Lab = (() => {
   // for one that is on while pressed). `def` is where it starts and resets to; skew below 1 gives
   // more of the travel to the low end, as JUCE's does. id, name, unit and cc are for showing it; help is a line on
   // what it is for, shown when the pointer rests on it.
+  const made = new Set();   // every control there is, for check()
   function control({ id = "", name = "", min = 0, max = 1, def = min, unit = "", cc = null, skew = 1, labels = null, kind = null, help = "", places = null } = {}) {
     if (labels) [min, max] = [0, labels.length - 1];
     const toUnit = v => (max > min ? Math.pow(unitOf(v, min, max), skew) : 0);
@@ -47,6 +48,7 @@ window.Lab = (() => {
       },
       valueChangedEvent: { addListener: fn => listeners.add(fn) }
     };
+    made.add(self);
     return self;
   }
   // Several, from a list: { id: control }. A control with an attenuverter (<id>_mod, from withMods) gets it
@@ -142,23 +144,28 @@ window.Lab = (() => {
   // What moves by itself (meters, lit slots, screens) is drawn through inTurn(el, draw). On Linux, JUCE's web view has no
   // graphics card behind it, and repaints everything between the first moving thing and the last: a panel with something
   // moving in every corner was painted whole, shadows and all, for each frame. So there it draws about 30 times a second,
-  // the screen (a canvas in .display) one time and one section (.pane, .plate, .well, the header) the next, each in its
+  // the screen (a canvas in .display or .screen) one time and one section (.pane, .plate, .well, the header) the next, each in its
   // turn. draw() returns false when nothing had changed, and the next section has the turn. Elsewhere it is drawn straight away.
   // Such a page has the class lab-light, which also takes the widest shadows off (lab.css). scripts/weight.sh measures it.
   // turnMs is how often a turn comes round, there and in eachFrame. 28 has passed weight.sh on every plugin. A page that passes
   // with more, weighed while it is moving, says so: <html data-turn="14"> is every screen frame, as Sine of Our Times has it.
+  // screenTurns is how many turns the screen has for each of the sections', so it can move faster than they do: <html data-turn="14"
+  // data-screen-turns="3">, as Spectral Five has it. With nothing else waiting it has them all. Never both in one frame: Sloth
+  // No More drew its screen and faders together, 60 times a second, and took a whole core (1 January 2027).
   const onLinux = /Linux/.test(navigator.userAgent), takesTurns = onLinux, waiting = new Map(), turnMs = Number(document.documentElement.dataset.turn) || 28;
-  let turning = false, screenLast = false;
+  const screenTurns = Number(document.documentElement.dataset.screenTurns) || 1, screens = ".display canvas, .screen canvas";
+  let turning = false, screenRun = 0, atTurn = 0;   // atTurn: a draw() that came through here is running, for check()
+  const ours = draw => { atTurn++; try { return draw(); } finally { atTurn--; } };
   document.documentElement.classList.toggle("lab-light", takesTurns);
   let lastTurn = 0;
   function nextTurn(now) {
     if (now - lastTurn < turnMs) return requestAnimationFrame(nextTurn);
     lastTurn = now;
-    const isScreen = el => el.matches(".display canvas"), take = el => { const draw = waiting.get(el); waiting.delete(el); return draw() !== false; };
+    const isScreen = el => el.matches(screens), take = el => { const draw = waiting.get(el); waiting.delete(el); return ours(draw) !== false; };
     const screen = [...waiting.keys()].find(isScreen);
-    if (screen && !screenLast) { screenLast = true; take(screen); }
+    if (screen && (screenRun < screenTurns || waiting.size === 1)) { screenRun++; take(screen); }
     else {
-      screenLast = false;
+      screenRun = 0;
       for (let drew = false; !drew;) {
         const rest = [...waiting.keys()].filter(el => !isScreen(el));
         if (!rest.length) break;
@@ -174,7 +181,7 @@ window.Lab = (() => {
   const drawings = [];
   function eachFrame(draw) {
     let last = 0;
-    const run = now => { const gone = last ? Math.max(1, Math.round((now - last) / 16.7)) : 1; last = now; draw(gone); };
+    const run = now => { const gone = last ? Math.max(1, Math.round((now - last) / 16.7)) : 1; last = now; ours(() => draw(gone)); };
     if (!takesTurns) { const go = now => { run(now); requestAnimationFrame(go); }; requestAnimationFrame(go); return; }
     drawings.push(run);
     if (drawings.length > 1) return;
@@ -207,10 +214,21 @@ window.Lab = (() => {
     requestAnimationFrame(go);
   }
   function inTurn(el, draw) {
-    if (!takesTurns) return draw();
+    if (!takesTurns) return ours(draw);
     waiting.set(el, draw);   // one already waiting keeps its place, with the newer drawing
     if (!turning) { turning = true; requestAnimationFrame(nextTurn); }
   }
+
+  // For a mark that follows the sound: onlyNew(draw) gives a function that calls draw(...values) only when they are not what they
+  // were last time, and says whether it did. So a section where nothing has changed gives up its turn:
+  //   const show = Lab.onlyNew((on, at) => ...);   Lab.inTurn(box, () => shows.map(s => s(...)).some(Boolean));
+  function onlyNew(draw) {
+    let was = null;
+    return (...now) => { if (was && now.length === was.length && now.every((v, i) => Object.is(v, was[i]))) return false; was = now; draw(...now); return true; };
+  }
+
+  // When all that was waiting for its turn is drawn.
+  const settled = async () => { while (waiting.size) await new Promise(done => requestAnimationFrame(done)); };
 
   // On Linux, the pictures in an element's background (the panel's wood) at about the size they are seen at. They are kept
   // big enough for a big window, and a big one was shrunk again for every repaint of anything over it. `drawnAt` is the
@@ -360,7 +378,7 @@ window.Lab = (() => {
     return `<path d="M ${at(25.5)} L ${at(28.6)}" stroke="${colour}" stroke-width="1"/>`;
   }).join("");
 
-  // The big brass knob, with its ring. ghost(0 to 1) shows where modulation has taken it; label is
+  // The big brass knob, with its ring. ghost(0 to 1) shows where modulation has taken it, and ghost(null) that nothing moves it; label is
   // its name's element; lamp, when asked for, is a small light beside it, lit by the class "on".
   function knob(state, options = {}) {
     if (state.mod && options.mod !== false) return moved(state, state.mod, { ...phaseTag(state), ...options });
@@ -378,7 +396,7 @@ window.Lab = (() => {
     follow(state, () => { const n = state.getNormalisedValue(); turn(n); draw(ring, n); draw(ghostRing, n); });
     turns(el, state, 320, reset);
     belongs(el, state, options.steady ? null : el.querySelector(".ctrl-label"));   // steady: its value is always shown somewhere else
-    return { el, label: el.querySelector(".ctrl-label"), lamp: dot, ghost: n => draw(ghostRing, n) };
+    return { el, label: el.querySelector(".ctrl-label"), lamp: dot, ghost: n => draw(ghostRing, n ?? state.getNormalisedValue()) };
   }
 
   // The small black knob for an amount either side of noon, with a tag for what it listens to. word puts another word
@@ -440,7 +458,7 @@ window.Lab = (() => {
     follow(state, () => { put(cap, state.getNormalisedValue()); put(ghostCap, state.getNormalisedValue()); });
     turns(el, state, 180, reset);
     belongs(el, state, el.querySelector(".ctrl-label"));
-    return { el, label: el.querySelector(".ctrl-label"), ghost: n => put(ghostCap, n) };
+    return { el, label: el.querySelector(".ctrl-label"), ghost: n => put(ghostCap, n ?? state.getNormalisedValue()) };
   }
 
   // A fader's scale, both sides: a long mark at each quarter, a short one every twentieth. Each mark is put on a whole
@@ -771,9 +789,13 @@ window.Lab = (() => {
   // The standard every panel is held to, checked on the page as it is shown (Lab.check(panel)): on screen, no
   // writing smaller than minText pixels (at the size the panel is shown, after Lab.fit), no writing cut off or
   // touching other writing, nothing moving when a control shows its value, nothing spilling out of its section, nothing greyed out that a grid could pick,
-  // no filter over a big part of the panel (it slows all of it), and every button, key and knob with a tooltip. With ?check in the address it runs by itself, outlines
+  // no filter over a big part of the panel (it slows all of it), no screen drawn outside inTurn and eachFrame (the same), and every button, key and knob with a tooltip. With ?check in the address it runs by itself, outlines
   // what fails in red and says how many; Lab.check() returns the list either way.
-  function check(panel = document.querySelector(".panel"), { minText = 10, show = /[?&]check\b/.test(location.search) } = {}) {
+  // check.also (fn) is for a part with a check of its own: fn is run once the page is up, with ?check only, and gives (or promises) a list of
+  // { el, why, what }.
+  const alsoChecks = [];
+  let alsoFound = [], alsoBusy = false;
+  function check(panel = document.querySelector(".panel") ?? document.querySelector(".stage"), { minText = 10, show = /[?&]check\b/.test(location.search) } = {}) {
     if (!panel) return [];
     const scale = panel.getBoundingClientRect().width / (panel.offsetWidth || 1);
     const seen = el => el.offsetParent !== null && getComputedStyle(el).visibility !== "hidden";
@@ -864,6 +886,7 @@ window.Lab = (() => {
       while (up && up !== panel) { if (up.title && !/^CC \d+$/.test(up.title)) { told = true; break; } up = up.parentElement; }
       if (!told) note(el, "no tooltip");
     }
+    found.push(...alsoFound);
     if (show) {
       document.querySelectorAll(".lab-check-fail").forEach(el => el.classList.remove("lab-check-fail"));
       found.forEach(f => f.el.classList.add("lab-check-fail"));
@@ -871,14 +894,47 @@ window.Lab = (() => {
       if (!badge) { badge = make("lab-check-badge"); badge.id = "lab-check"; document.body.appendChild(badge); }
       const kinds = {};
       for (const f of found) { const k = f.why.replace(/[\d.]+ px/, "n px").replace(/^touches .*/, "touches other writing").replace(/moves \d+ other controls?/, "moves other controls"); kinds[k] = (kinds[k] || 0) + 1; }
-      badge.textContent = found.length ? `Panel check: ${found.length} to fix (outlined red): ` + Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join("; ") : "Panel check: all good";
-      badge.classList.toggle("ok", !found.length);
+      badge.textContent = alsoBusy ? "Panel check: turning the knobs" : found.length ? `Panel check: ${found.length} to fix (outlined red): ` + Object.entries(kinds).map(([k, n]) => `${n} ${k}`).join("; ") : "Panel check: all good";
+      badge.classList.toggle("ok", !found.length && !alsoBusy);
       console.table(found.map(({ why, what }) => ({ why, what })));
     }
     return found;
   }
   if (/[?&]check\b/.test(location.search))
-    window.addEventListener("load", () => setTimeout(() => { check(); window.addEventListener("resize", () => check()); }, 300));
+    window.addEventListener("load", () => setTimeout(async () => {
+      alsoBusy = alsoChecks.length > 0;
+      check();
+      window.addEventListener("resize", () => check());
+      if (!alsoBusy) return;
+      for (const one of alsoChecks)
+        try { alsoFound.push(...await one()); } catch (error) { alsoFound.push({ el: document.body, what: "", why: `a check stopped: ${error.message}` }); }
+      alsoBusy = false;
+      check();
+    }, 300));
+  check.also = fn => { alsoChecks.push(fn); };
+  // With ?check: moves every knob a hair for 20 frames and puts it back, and looks for a screen drawn frame after frame by the page
+  // itself. A page that only draws when sound arrives has to be weighed (scripts/weight.sh).
+  if (/[?&]check\b/.test(location.search)) {
+    const drawn = new Map();
+    let frame = 0;
+    for (const name of ["fillRect", "clearRect", "drawImage", "stroke", "fill", "putImageData"]) {
+      const real = CanvasRenderingContext2D.prototype[name];
+      CanvasRenderingContext2D.prototype[name] = function (...all) {
+        if (!atTurn && frame && this.canvas.matches?.(screens)) drawn.set(this.canvas, (drawn.get(this.canvas) ?? new Set()).add(frame));
+        return real.apply(this, all);
+      };
+    }
+    check.also(async () => {
+      const knobs = [...made].filter(c => c.kind === "continuous").map(c => [c, c.getNormalisedValue()]);
+      for (frame = 1; frame <= 20; frame++) {
+        knobs.forEach(([c, at]) => c.setNormalisedValue(at + (at > 0.5 ? -1 : 1) * 0.0005 * (frame % 2)));
+        await new Promise(done => requestAnimationFrame(done));
+      }
+      frame = 0;
+      knobs.forEach(([c, at]) => c.setNormalisedValue(at));
+      return [...drawn].filter(([, frames]) => frames.size > 5).map(([el]) => ({ el, what: el.id, why: "a screen drawn outside Lab.inTurn and Lab.eachFrame: on Linux it can take a whole core" }));
+    });
+  }
 
   // A knob with its attenuverter beside it, tagged with what moves it (from Sloth No More). show(0 to 1)
   // puts a dot on the ring where modulation has taken it, and a line to it from where the knob is set.
@@ -1062,6 +1118,9 @@ window.Lab = (() => {
   const barBeats = [32, 16, 8, 4, 2, 1.5, 1, 0.75, 2 / 3, 0.5, 1 / 3, 0.25, 1 / 6, 0.125, 0.0625, 0.03125];   // in 4/4, as DIVISIONS
   const usual = { time: [4, 5, 6, 7, 8, 9, 10, 11], turns: [1, 2, 3, 4, 6, 9, 10, 11] };   // an echo's; an LFO's or a sweep's
 
+  // Every length an LFO is offered, down to 1/128: lengths for one that is played, where a sweep (a chorus) stops at 1/16.
+  const LFO_LENGTHS = [...usual.turns, 12, 13, 14, 15];
+
   // Its controls, for the list given to Lab.controls: <id>, the free one; <id>_note, the length; and <id>_sync, the switch.
   // unit "Hz" turns up to go quicker, anything else to last longer, in both. lengths and length (where it starts) are places
   // in DIVISIONS. only: "time" is for a part that can't be free: no <id>, and no switch. In SOUND, lab.every(c, id) is the
@@ -1154,11 +1213,11 @@ window.Lab = (() => {
   // { <id>_in: 0 to 1, <id>_out: 0 to 1 }. A sketch does this by itself; a plugin's page gives it the levels it is sent.
   function showSignals(levels) { for (const id in levels) lamps[id]?.forEach(show => show(levels[id])); }
 
-  return { DIVISIONS, timedControls, timed, signals, showSignals, eachFrame, write, working, look: parts => {
+  return { DIVISIONS, LFO_LENGTHS, timedControls, timed, signals, showSignals, eachFrame, write, working, look: parts => {
     Object.assign(look, parts);
     const root = document.documentElement.classList;
     root.toggle("lab-readable", !!look.readable);
     root.toggle("lab-large", look.readable === "large");
     root.toggle("lab-inline-headers", look.headers === "inline");
-  }, ccSwitch, presets, check, control, controls, picture, inTurn, still, key, knob, amount, plainKnob, fader, crossfader, slides, slider, fine, pill, button, fineButton, choice, capacitor, lorenz, reading, meter, fit, moved, movedFader, waveBox, resets, withMods, input, output, showMoved };
+  }, ccSwitch, presets, check, control, controls, picture, inTurn, onlyNew, settled, still, key, knob, amount, plainKnob, fader, crossfader, slides, slider, fine, pill, button, fineButton, choice, capacitor, lorenz, reading, meter, fit, moved, movedFader, waveBox, resets, withMods, input, output, showMoved };
 })();
