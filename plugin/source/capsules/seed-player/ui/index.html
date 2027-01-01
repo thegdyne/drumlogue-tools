@@ -5,39 +5,89 @@
 <title>Seed Player</title>
 <script type="module" src="./plugin/plugin.js"></script>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #17150f; color: #f3e9d2; font-family: "Helvetica Neue", Arial, sans-serif; }
-  #sheet { box-sizing: border-box; width: 560px; height: 420px; padding: 24px 28px; transform-origin: 0 0; }
-  h1 { margin: 0 0 6px; font-size: 26px; }
-  #say { margin: 0 0 16px; font-size: 20px; color: #ffbf5e; height: 24px; }
-  .part { display: grid; grid-template-columns: 96px 1fr; align-items: center; height: 62px; margin-bottom: 8px; padding: 0 14px; border-radius: 6px; background: #252118; font-size: 20px; line-height: 1.2; }
-  .part b { font-size: 18px; }
-  .part.on { background: #ffbf5e; color: #17150f; }
+  :root { --kick: #ffb53a; --snare: #ff6a4c; --hats: #6fcfe6; --cream: #f2e8cc; --well: #0b1510; --line: #4d6a55; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #193526; color: var(--cream); font-family: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif; user-select: none; }
+  #sheet { box-sizing: border-box; width: 760px; height: 500px; padding: 20px 26px; transform-origin: 0 0; }
+  h1 { margin: 0; font-size: 26px; float: left; }
+  #host { text-align: right; font-size: 20px; line-height: 32px; color: #cfc3a0; }
+  #say { margin: 16px 0 10px; font-size: 34px; font-weight: 700; height: 42px; white-space: nowrap; }
+  #track { height: 18px; border-radius: 9px; background: var(--well); overflow: hidden; }
+  #gone { height: 100%; width: 0; background: var(--cream); }
+  .pads { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; margin-top: 16px; }
+  button { font: inherit; color: inherit; background: var(--well); border: 2px solid var(--line); border-radius: 8px; height: 84px; font-size: 24px; font-weight: 700; line-height: 1.15; cursor: pointer; padding: 0 4px; }
+  button small { display: block; font-size: 17px; font-weight: 500; }
+  #set button { height: 96px; font-size: 38px; }
+  #set .is { background: var(--cream); border-color: var(--cream); color: #14251b; }
+  .drum { border-color: var(--c); }
+  .drum.is { background: var(--c); color: #14100a; }
+  [hidden] { display: none; }
 </style>
 </head>
 <body>
 <div id="sheet">
-  <h1 id="product">Seed Player: TR-6S test</h1>
-  <p id="say">Press play in Bitwig</p>
-  <div class="part"><b>1: Kit</b><span>The TR-6S screen goes to kit 1, then 86</span></div>
-  <div class="part"><b>2: Kick</b><span>Low, high, low, high</span></div>
-  <div class="part"><b>3: Snare</b><span>An ordinary snare</span></div>
-  <div class="part"><b>4: Cowbell</b><span>It turns into a cowbell</span></div>
+  <h1>Seed Player</h1>
+  <div id="host"></div>
+  <p id="say">Loading</p>
+  <div id="track"><div id="gone"></div></div>
+  <div class="pads" id="set"></div>
+  <div class="pads" id="drums"></div>
 </div>
 <script>
-  const sheet = document.getElementById("sheet");
-  const fit = () => { sheet.style.transform = `scale(${Math.min(innerWidth / 560, innerHeight / 420)})`; };
+{
+  const $ = id => document.getElementById(id);
+  const say = (e, text) => { if (e.textContent !== text) e.textContent = text; };
+  const fit = () => { $("sheet").style.transform = `scale(${Math.min(innerWidth / 760, innerHeight / 500)})`; };
   addEventListener("resize", fit);
   fit();
+
+  // A button that is one of the plugin's controls. `on` is the plugin's value; press flips it, or for a beat asks for it.
+  const makeButton = (id, parent, momentary, draw) => {
+    const e = document.createElement("button"), small = document.createElement("small"), name = document.createElement("span");
+    let on = false;
+    const heard = new Set();
+    e.id = id; e.append(name, small); parent.append(e);
+    const control = { e, name, small, getNormalisedValue: () => (on ? 1 : 0), setNormalisedValue: v => { on = v >= 0.5; draw?.(control, on); for (const f of heard) f(); },
+      valueChangedEvent: { addListener: f => heard.add(f) } };
+    e.addEventListener("pointerdown", p => { if (p.button === 0) control.setNormalisedValue(momentary || !on ? 1 : 0); });
+    e.addEventListener("click", c => { if (!c.detail) control.setNormalisedValue(momentary || !on ? 1 : 0); });
+    draw?.(control, on);
+    return control;
+  };
+  const controls = {};
+  const pads = Array.from({ length: 8 }, (_, i) => controls[`beat_${i + 1}`] = makeButton(`beat_${i + 1}`, $("set"), true));
+  const showDrum = (c, out) => { c.e.classList.toggle("is", !out); say(c.small, out ? "out" : "in"); };
+  const drums = [["kick_out", "Kick", "kick"], ["snare_out", "Snare", "snare"], ["hats_out", "Hats", "hats"], ["snare_2_out", "2nd snare", "snare"], ["rim_out", "Tuned drum", "snare"], ["open_hat_out", "Open hat", "hats"]].map(([id, name, group]) => {
+    const c = controls[id] = makeButton(id, $("drums"), false, showDrum);
+    c.e.className += " drum"; c.e.style.setProperty("--c", `var(--${group})`); c.name.textContent = name;
+    return c;
+  });
+  for (const p of pads) p.e.hidden = true;
+
+  const WHY = ["", "No beats yet: beats.json isn't there", "I can't read beats.json", "There are no beats in beats.json"];
+  const show = ({ now, beats }) => {
+    if (!now || !beats) return;
+    const [state, playing, place, bar, over, step, bpm, kit] = now, at = i => beats.slice(i * 6, i * 6 + 6);
+    pads.forEach((p, i) => {
+      const [number, , bars] = at(i);
+      p.e.hidden = !number;
+      say(p.name, String(number)); say(p.small, `${bars} bars`);
+      p.e.classList.toggle("is", i === place && !over);
+    });
+    const [number, , bars, ...extras] = at(place), next = place < 7 ? at(place + 1)[0] : 0;
+    extras.forEach((has, i) => { drums[3 + i].e.hidden = !has; });
+    say($("host"), [bpm ? `${Math.round(bpm * 100) / 100} BPM` : "", kit ? `kit ${kit}` : ""].filter(Boolean).join(", "));
+    say($("say"), state ? WHY[state] : !playing ? `Press play in your DAW: beat ${number}` : over ? "That was the last beat" : step < 0 ? "Starting on the next bar"
+      : `Beat ${number}, bar ${bar + 1} of ${bars}. ${next ? `Then ${next}` : "Last one"}`);
+    $("gone").style.width = `${over ? 100 : playing && bars ? Math.round(1000 * bar / bars) / 10 : 0}%`;
+  };
   addEventListener("DOMContentLoaded", () => {
     if (!window.plugin) return;
-    const parts = [...document.querySelectorAll(".part")];
-    window.plugin.onLive(({ test }) => {
-      if (!test) return;
-      const [stage, playing] = test;
-      parts.forEach((part, i) => part.classList.toggle("on", playing > 0.5 && i === stage));
-      document.getElementById("say").textContent = playing > 0.5 ? "Sending now:" : "Press play in Bitwig";
-    });
+    for (const [id, c] of Object.entries(controls)) window.plugin.link(id, c);
+    let last = {};
+    window.plugin.onLive(values => show(last = { ...last, ...values }));
   });
+  globalThis.seedPage = { show };
+}
 </script>
 </body>
 </html>

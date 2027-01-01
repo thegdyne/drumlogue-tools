@@ -7,8 +7,29 @@ namespace capsule::param
 {
 inline constexpr params::FloatParameter outputGain { "output_gain", "Output Gain", -60.0f, 0.0f, 0.0f, 1.0f, "dB", 1 };
 
+// The set's beats, in its order. Pressed, one plays from its top, and the plugin lets go of the button itself.
+inline constexpr params::BoolParameter beat1 { "beat_1", "1st beat", false, 1 };
+inline constexpr params::BoolParameter beat2 { "beat_2", "2nd beat", false, 1 };
+inline constexpr params::BoolParameter beat3 { "beat_3", "3rd beat", false, 1 };
+inline constexpr params::BoolParameter beat4 { "beat_4", "4th beat", false, 1 };
+inline constexpr params::BoolParameter beat5 { "beat_5", "5th beat", false, 1 };
+inline constexpr params::BoolParameter beat6 { "beat_6", "6th beat", false, 1 };
+inline constexpr params::BoolParameter beat7 { "beat_7", "7th beat", false, 1 };
+inline constexpr params::BoolParameter beat8 { "beat_8", "8th beat", false, 1 };
+
+// What is out. Kick, snare and hats take all of their group; the others only themselves, in a beat that has them.
+inline constexpr params::BoolParameter kickOut { "kick_out", "Kick out", false, 1 };
+inline constexpr params::BoolParameter snareOut { "snare_out", "Snare out", false, 1 };
+inline constexpr params::BoolParameter hatsOut { "hats_out", "Hats out", false, 1 };
+inline constexpr params::BoolParameter snare2Out { "snare_2_out", "Second snare out", false, 1 };
+inline constexpr params::BoolParameter rimOut { "rim_out", "Rim out", false, 1 };
+inline constexpr params::BoolParameter openHatOut { "open_hat_out", "Open hat out", false, 1 };
+
+inline constexpr std::array beats { &beat1, &beat2, &beat3, &beat4, &beat5, &beat6, &beat7, &beat8 };
+inline constexpr std::array outs { &kickOut, &snareOut, &hatsOut, &snare2Out, &rimOut, &openHatOut };   // in the order of Lane
+
 // Host parameter order: floats, then stepped, then bools.
 inline constexpr std::array floats { &outputGain };
 inline constexpr std::array<const params::SteppedParameter*, 0> stepped {};
-inline constexpr std::array<const params::BoolParameter*, 0> bools {};
+inline constexpr std::array bools { &beat1, &beat2, &beat3, &beat4, &beat5, &beat6, &beat7, &beat8, &kickOut, &snareOut, &hatsOut, &snare2Out, &rimOut, &openHatOut };
 }

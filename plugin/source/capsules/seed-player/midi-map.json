@@ -4,6 +4,20 @@
   "channel": "all",
   "message": "cc",
   "parameters": [
-    { "id": "output_gain", "name": "Output Gain", "kind": "continuous", "cc": 85, "source": "assigned" }
+    {"id": "output_gain", "name": "Output Gain", "kind": "continuous", "cc": 85, "source": "assigned"},
+    {"id": "beat_1", "name": "1st beat", "kind": "trigger", "cc": null, "source": "none"},
+    {"id": "beat_2", "name": "2nd beat", "kind": "trigger", "cc": null, "source": "none"},
+    {"id": "beat_3", "name": "3rd beat", "kind": "trigger", "cc": null, "source": "none"},
+    {"id": "beat_4", "name": "4th beat", "kind": "trigger", "cc": null, "source": "none"},
+    {"id": "beat_5", "name": "5th beat", "kind": "trigger", "cc": null, "source": "none"},
+    {"id": "beat_6", "name": "6th beat", "kind": "trigger", "cc": null, "source": "none"},
+    {"id": "beat_7", "name": "7th beat", "kind": "trigger", "cc": null, "source": "none"},
+    {"id": "beat_8", "name": "8th beat", "kind": "trigger", "cc": null, "source": "none"},
+    {"id": "kick_out", "name": "Kick out", "kind": "toggle", "cc": null, "source": "none"},
+    {"id": "snare_out", "name": "Snare out", "kind": "toggle", "cc": null, "source": "none"},
+    {"id": "hats_out", "name": "Hats out", "kind": "toggle", "cc": null, "source": "none"},
+    {"id": "snare_2_out", "name": "Second snare out", "kind": "toggle", "cc": null, "source": "none"},
+    {"id": "rim_out", "name": "Rim out", "kind": "toggle", "cc": null, "source": "none"},
+    {"id": "open_hat_out", "name": "Open hat out", "kind": "toggle", "cc": null, "source": "none"}
   ]
 }

@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Seed player sketch</title>
+<meta name="claude:search" content="A playable drum instrument, as a sketch. It plays whole drum tracks one after another, with a round window showing kick, snare and hats as rings. Drums can be taken out and brought back, two bars held as a loop, rolls played by hand, and breakdowns dropped in and out. Wood, dark green enamel and brass. A groovebox or drum machine.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&display=swap">
+<style>
+:root{--sp-kick:#ffb53a;--sp-snare:#ff6a4c;--sp-hats:#6fcfe6;--sp-cream:#f2e8cc;--sp-soft:#cfc3a0;--sp-well:#0b1510;--sp-line:#4d6a55;--sp-brass:#c59b43}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:dark;background:#2a160b linear-gradient(100deg,#1f0f06,#4a2915 30%,#35200f 60%,#1f0f06);color:var(--sp-cream);font:17px/1.35 "Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
+main{max-width:1240px;margin:0 auto;padding:16px}
+.sp-face{background:#193526 linear-gradient(160deg,#234834,#132a1e);border:2px solid var(--sp-brass);border-radius:12px;padding:18px;box-shadow:0 14px 34px #000a,inset 0 1px #fff3}
+button,select,.sp-file{font:inherit;color:inherit;background:var(--sp-well);border:2px solid var(--sp-line);border-radius:8px;min-height:44px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,select:focus-visible,[role=slider]:focus-visible,.sp-file:focus-within{outline:3px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main><div class="sp-face">
+<style>
+header{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+h1{margin:0 auto 0 0;font-size:28px;line-height:1.05}
+.sp-tempo{display:flex;align-items:center;gap:4px}.sp-tempo button{width:44px;font-size:22px}.sp-tempo b{min-width:58px;text-align:center;font-size:22px}
+.sp-heard{display:flex;align-items:center}.sp-heard span{font-size:16px;color:var(--sp-soft);margin-right:8px}.sp-heard button{padding:0 14px;border-radius:0 8px 8px 0}.sp-heard span+button{border-radius:8px 0 0 8px;border-right:0}#by-drum{border-radius:0;border-right:0}.sp-heard [aria-pressed=true]{background:var(--sp-cream);color:#14251b}
+#play{min-width:120px;font-size:22px;font-weight:700;background:var(--sp-cream);color:#14251b;border-color:var(--sp-cream)}
+.sp-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:20px;align-items:start}
+.sp-window{position:relative;background:#040608;border-radius:12px;border:2px solid #6b5535;box-shadow:inset 0 0 26px #000}
+#window{display:block;width:100%;aspect-ratio:1;cursor:pointer}
+.sp-views{position:absolute;right:8px;top:8px;display:flex}.sp-views button{min-height:44px;padding:0 12px;font-size:16px;border-radius:0;background:#0a0e0c}
+.sp-views button:first-child{border-radius:8px 0 0 8px;border-right:0}.sp-views button:last-child{border-radius:0 8px 8px 0}.sp-views [aria-pressed=true]{background:var(--sp-cream);color:#14251b}
+#say{margin:10px 0 0;font-size:22px;font-weight:700;min-height:30px}
+@media(max-width:760px){.sp-heard{width:100%}.sp-heard button{flex:1 1 auto;padding:0 8px;white-space:nowrap}.sp-two{grid-template-columns:minmax(0,1fr)}main{padding:8px}.sp-face{padding:12px}}
+</style>
+<header>
+  <h1>Seed player</h1>
+  <div class="sp-tempo"><button id="slower" aria-label="Slower">−</button><b id="bpm"></b><button id="faster" aria-label="Faster">+</button></div>
+  <nav class="sp-heard" aria-label="Played by"><span>Played by</span><button id="by-computer">This computer</button><button id="by-drum">Drumlogue</button><button id="by-tr">TR-6S</button></nav>
+  <button id="play">Play</button>
+</header>
+<div class="sp-two">
+<div>
+  <div class="sp-window"><canvas id="window" role="img" aria-label="The beat that is playing"></canvas>
+  <div class="sp-views"><button id="circle">Circle</button><button id="rows">Rows</button></div></div>
+  <p id="say" role="status"></p>
+</div>
+<div>
+<style>
+.sp-beats{display:flex;gap:6px;margin-bottom:8px}.sp-beats button{flex:1;height:56px;font-size:22px;font-weight:700;padding:0 2px}.sp-beats .sp-on{background:var(--sp-cream);border-color:var(--sp-cream);color:#14251b}
+.sp-beats>span{align-self:center;font-size:18px;padding-right:4px}
+.sp-main{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.sp-main button{grid-column:span 3}
+.sp-main button{height:72px;padding:0 6px;font-size:24px;font-weight:700;line-height:1.1}.sp-main small,.sp-drum small{display:block;font-size:16px;font-weight:500;line-height:1.2}
+.sp-lit{background:var(--sp-snare)!important;color:#14100a!important}.sp-main button:active,.sp-drum button:active{transform:translateY(3px);filter:brightness(1.35)}
+#drums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.sp-drum[data-g=kick]{--c:var(--sp-kick)}.sp-drum[data-g=snare]{--c:var(--sp-snare)}.sp-drum[data-g=hats]{--c:var(--sp-hats)}
+.sp-drum button{width:100%;height:72px;font-size:24px;font-weight:700;line-height:1.1;border-color:var(--c);padding:0 6px}
+.sp-drum button.sp-on{background:var(--c);color:#14100a}
+.sp-more{display:flex;gap:8px;margin-top:8px;min-height:52px;align-items:center}.sp-more span{font-size:18px}.sp-more em{font-style:normal;color:var(--sp-soft)}.sp-more button{flex:1;height:52px;font-size:20px;font-weight:700;padding:0 6px;line-height:1.05;border-color:var(--c)}.sp-more small{display:block;font-size:15px;font-weight:500}.sp-more .sp-on{background:var(--c);color:#14100a}
+</style>
+  <div class="sp-beats" id="beats"></div>
+  <div class="sp-move sp-plays"><b>Plays</b><nav id="plays" aria-label="Plays"></nav></div>
+    <div class="sp-main"><button id="roll">Roll<small id="rollsays"></small></button><button id="down">Breakdown<small id="downsays"></small></button></div>
+  <div id="drums"></div>
+  <div class="sp-more" id="more"></div>
+<style>
+.sp-move{display:flex;align-items:center;gap:10px;margin-top:14px}.sp-plays{margin:0 0 8px}.sp-move button:disabled{opacity:.4;cursor:default}.sp-move b{font-size:19px}.sp-move nav{display:flex;flex:1}.sp-move button{flex:1;padding:0;border-radius:0;margin-left:-2px;height:50px}.sp-move button:first-child{border-radius:8px 0 0 8px}.sp-move button:last-child{border-radius:0 8px 8px 0}.sp-move [aria-pressed=true]{background:var(--sp-cream);color:#14251b}
+.sp-knobs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px;text-align:center}
+.sp-knob{cursor:ns-resize;touch-action:none;border-radius:10px;padding:2px}.sp-knob b{display:block;font-size:19px}.sp-knob span{font-size:16px;color:var(--sp-soft);display:block;min-height:22px}
+.sp-knob svg{width:min(86px,100%);display:block;margin:2px auto}
+</style>
+  <div class="sp-knobs" id="knobs"></div>
+</div>
+</div>
+<style>
+.sp-set{display:flex;flex-wrap:wrap;gap:12px 22px;border-top:2px solid var(--sp-line);margin-top:16px;padding-top:14px;align-items:end}
+.sp-set div{display:grid;gap:4px}.sp-set div>span{color:var(--sp-soft);font-size:16px}.sp-set nav{display:flex}
+.sp-set nav button{padding:0 13px;border-radius:0;margin-left:-2px}.sp-set nav button:first-child{border-radius:8px 0 0 8px}.sp-set nav button:last-child{border-radius:0 8px 8px 0}
+.sp-set nav button[aria-pressed=true]{background:var(--sp-cream);color:#14251b}.sp-set button:disabled{opacity:.4;cursor:default}
+.sp-file{position:relative;display:inline-flex;align-items:center;padding:0 16px;margin-left:auto}.sp-file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+#about{margin:14px 0 0;color:var(--sp-soft);font-size:16px}
+</style>
+<div class="sp-set" id="set"></div>
+<p id="about"></p>
+</div></main>
+<script>
+// The instrument's brain: a set of whole tracks in, one bar of hits at a time out. No sound, no page.
+// Rule: every pattern comes from a bar that is in the set. It only chooses, it never makes one up.
+const GROUPS = ["kick", "snare", "hats"];
+const LANES = { kick: ["kick"], snare: ["snare", "snare 2", "layer", "rim"], hats: ["hat", "open hat"] };
+
+// One beat of a set file, as { number, bpm, ladders, usual, fills }.
+//   ladders[group]  its two-bar patterns, sparse to busy: { hits: [bar 1, bar 2], count, times }
+//   usual[group]    the place in the ladder of the one the track plays most
+//   fills           whole-kit bars that break the pattern: { hits: { kick, snare, hats }, onLine, far }
+function readBeat(number, beat) {
+  const total = beat.bars;
+  if (!(total >= 1) || !(beat.bpm > 0) || !beat.clean) throw new Error(`Beat ${number} isn't one I can read`);
+  const bars = Array.from({ length: total }, () => ({ kick: [], snare: [], hats: [] }));
+  for (const group of GROUPS)
+    for (const lane of LANES[group])
+      for (const [at, late, level, long] of beat.clean[lane] ?? []) {
+        const bar = Math.floor((at - 1) / 16);
+        if (bar >= 0 && bar < total) bars[bar][group].push({ step: (at - 1) % 16, late, level, lane, ...(long ? { long } : {}) });
+      }
+  for (const bar of bars) for (const group of GROUPS) bar[group].sort((a, b) => a.step + a.late - b.step - b.late);
+
+  const name = hits => hits.map(h => `${h.lane[0]}${h.lane.length}:${h.step}`).join(" ");
+  const names = bars.map(bar => Object.fromEntries(GROUPS.map(g => [g, name(bar[g])])));
+  const full = bars.findIndex(bar => bar.kick.length && bar.snare.length && bar.hats.length);
+  const back = Math.max(0, full);
+
+  // Fills: a bar unlike the ones two before and two after it, in a track that then goes on as it was.
+  const steps = b => new Set(GROUPS.flatMap(g => bars[b][g].map(h => `${h.lane}:${h.step}`)));
+  const apart = (a, b) => { const x = steps(a), y = steps(b); return [...x].filter(s => !y.has(s)).length + [...y].filter(s => !x.has(s)).length; };
+  const whole = b => GROUPS.map(g => names[b][g]).join("/");
+  const often = new Map();
+  for (let b = 0; b < total; b++) often.set(whole(b), (often.get(whole(b)) ?? 0) + 1);
+  // Which bar of eight its sections start on: where drums most often come in or leave.
+  const starts = Array(8).fill(0);
+  const playing = b => GROUPS.map(g => (bars[b][g].length ? 1 : 0)).join("");
+  for (let b = 1; b < total; b++) if (playing(b) !== playing(b - 1)) starts[b % 8]++;
+  const phrase = Math.max(...starts) > 0 ? starts.indexOf(Math.max(...starts)) : back % 8;
+  const seen = new Set(), fills = [], isFill = new Set();
+  for (let b = 2; b < total; b++) {
+    const far = apart(b, b - 2);
+    const onLine = (b - phrase + 8) % 8 === 7;
+    const goesOn = b + 2 < total && apart(b - 2, b + 2) < far;
+    const key = whole(b);
+    if (far < 3 || often.get(key) > Math.max(2, total / 16) || GROUPS.every(g => !bars[b][g].length) || !(goesOn || onLine)) continue;
+    isFill.add(b);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    fills.push({ hits: bars[b], onLine, far });
+  }
+  const ladders = {}, usual = {};
+  for (const group of GROUPS) {
+    const found = new Map();
+    for (let b = back % 2; b + 1 < total; b += 2) {
+      if (isFill.has(b) || isFill.has(b + 1)) continue;
+      const pair = [bars[b][group], bars[b + 1][group]];
+      if (!pair[0].length && !pair[1].length) continue;
+      const key = `${names[b][group]}|${names[b + 1][group]}`;
+      const entry = found.get(key) ?? { hits: pair, count: pair[0].length + pair[1].length, times: 0 };
+      entry.times++;
+      found.set(key, entry);
+    }
+    if (!found.size) {   // a track of one bar, or one with this drum in a single odd bar
+      const b = bars.findIndex(bar => bar[group].length);
+      if (b >= 0) found.set("only", { hits: [bars[b][group], bars[b][group]], count: 2 * bars[b][group].length, times: 1 });
+    }
+    // One that comes round again is a pattern. One heard once is more likely a fill or a slip.
+    // Two bars with nothing in one of them is mostly a drum on its way in or out, and sounds like a fault going round. It
+    // is kept only if it is what the track plays most.
+    const all = [...found.values()], real = all.filter(p => p.times > 1);
+    const common = real.reduce((best, p) => (p.times > (best?.times ?? 0) ? p : best), null);
+    const steady = real.filter(p => p === common || (p.hits[0].length && p.hits[1].length));
+    let ladder = (steady.length ? steady : all).sort((a, b) => a.count - b.count || b.times - a.times);
+    const most = ladder.reduce((best, p) => (p.times > (best?.times ?? 0) ? p : best), null);
+    if (ladder.length > 6) {   // the commonest six, still sparse to busy
+      const kept = new Set([...ladder].sort((a, b) => b.times - a.times).slice(0, 6));
+      ladder = ladder.filter(p => kept.has(p));
+    }
+    ladders[group] = ladder;
+    usual[group] = Math.max(0, ladder.indexOf(most));
+  }
+
+  fills.sort((a, b) => b.onLine - a.onLine || b.far - a.far);
+  return { number, bpm: beat.bpm, total, ladders, usual, fills: fills.slice(0, 4).sort((a, b) => a.far - b.far) };
+}
+
+function readSet(file) {
+  if (!file || typeof file.beats !== "object") throw new Error("There are no beats in that file");
+  const beats = Object.keys(file.beats).filter(n => Number(n) > 0).sort((a, b) => a - b).slice(0, 8).map(n => readBeat(Number(n), file.beats[n]));
+  if (!beats.length) throw new Error("There are no beats in that file");
+  const knobs = Object.values(file.sound?.knobs ?? {}).reduce((n, part) => n + Object.keys(part).length, 0) + (file.sound?.master === undefined ? 0 : 1);
+  return { beats, kit: file.sound?.kit ?? null, knobs };
+}
+
+// Loud and soft: 0 makes every hit as loud as the loudest, 1 is the track's own, 2 doubles the difference.
+function accented(level, top, amount) {
+  return Math.max(8, Math.min(127, Math.round(top - (top - level) * amount)));
+}
+
+// What the player has asked for, and what is playing. Everything asked for lands on the next bar.
+class Performer {
+  constructor(set) {
+    this.set = set;
+    const at = Math.max(0, set.beats.findIndex(b => b.number === 9));
+    this.rows = {};
+    for (const group of GROUPS) this.rows[group] = { beat: at, busy: set.beats[at].usual[group], out: false, accents: 1 };
+    this.fillAt = { 8: null, 16: null };
+    const all = this.fills();
+    const own = all.filter(f => f.beat === at);
+    const from = own.length ? own : all;
+    if (from.length) { this.fillAt[8] = from[0].id; this.fillAt[16] = from.at(-1).id; }
+    this.start();
+  }
+  start() {
+    this.bar = 0;             // the next bar to be made up
+    this.fillNext = false;
+    this.building = null;     // { from, to }, in bars
+    this.buildAsked = false;
+  }
+  fills() {
+    return this.set.beats.flatMap((beat, b) => beat.fills.map((fill, i) => ({ id: `${b}:${i}`, beat: b, name: `Beat ${beat.number}, fill ${i + 1}`, fill })));
+  }
+  // "own" is the kick's beat's: its smallest fill on 8, its biggest on 16.
+  fill(id, place) {
+    if (id !== "own") return this.fills().find(f => f.id === id) ?? null;
+    const own = this.fills().filter(f => f.beat === this.rows.kick.beat);
+    return (place === 8 ? own[0] : own.at(-1)) ?? null;
+  }
+
+  takeBeat(group, beat) {
+    if (!this.set.beats[beat]?.ladders[group].length) return false;   // that track never has this drum
+    Object.assign(this.rows[group], { beat, busy: this.set.beats[beat].usual[group] });
+    return true;
+  }
+  build() {
+    if (this.building || this.buildAsked) { this.building = null; this.buildAsked = false; }
+    else this.buildAsked = true;
+  }
+
+  // Makes up the next bar: { number, place (1 to 16), rows, fill, building, hits: [{ at, lane, group, level }] }
+  next() {
+    const number = this.bar++;
+    const place = number % 16 + 1;
+    if (this.buildAsked) {
+      // It climbs to a bar line after 8 or 16, for two bars at least.
+      this.buildAsked = false;
+      let to = number + 2;
+      while (to % 8) to++;
+      this.building = { from: number, to };
+    }
+    if (this.building && number >= this.building.to) {
+      this.building = null;
+      for (const group of GROUPS) this.rows[group].out = false;   // everything lands on the 1
+    }
+    const climb = this.building && { left: this.building.to - number, how: (number - this.building.from + 1) / (this.building.to - this.building.from) };
+
+    let fill = null;
+    if (this.fillNext) fill = this.fill(this.fillAt[8], 8) ?? this.fill(this.fillAt[16], 16);
+    else if (place === 8 || place === 16) fill = this.fill(this.fillAt[place], place);
+    if (climb && climb.left === 1) fill = this.fill(this.fillAt[16], 16) ?? fill;
+    this.fillNext = false;
+
+    const rows = {}, hits = [];
+    for (const group of GROUPS) {
+      const row = this.rows[group];
+      const ladder = this.set.beats[row.beat].ladders[group];
+      let busy = Math.min(row.busy, ladder.length - 1), out = row.out;
+      if (climb) {
+        if (group === "kick") out = true;
+        if (group === "hats") out = false;   // the hats carry it
+        if (group !== "kick") busy = Math.round(busy + (ladder.length - 1 - busy) * climb.how);
+      }
+      const from = fill ? fill.fill.hits[group] : ladder[busy]?.hits[number % 2] ?? [];
+      const top = Math.max(0, ...from.map(h => h.level));
+      const own = from.map(h => ({ at: h.step + h.late, step: h.step, lane: h.lane, group, level: accented(h.level, top, row.accents) }));
+      rows[group] = { beat: row.beat, busy, out, hits: own };
+      if (!out) hits.push(...own);
+    }
+    hits.sort((a, b) => a.at - b.at);
+    return { number, place, rows, fill: fill?.name ?? null, building: climb ? climb.left : 0, hits };
+  }
+}
+
+// Made-up tracks, in the same layout as a real set file, so the page treats them the same way.
+// A digit is how loud (9 loudest), a dot is nothing. Each pattern is two bars.
+function madeUp() {
+  const tracks = {
+    1: { bpm: 126, kick: ["9.........8.....|9.........8.....", "9......7..8.....|9.........8..7..", "9..7...7..8.....|9..7......8..7.."],
+      snare: ["....9.......9...|....9.......9...", "....9.......9..3|....9..3....9..."],
+      hat: ["..7...7...7...7.|..7...7...7...7.", "5.8.5.8.5.8.5.8.|5.8.5.8.5.8.5.8.", "638463846384638.|6384638463846384"], open: "",
+      fills: ["9..7..8.8.8.....|....9..5.5.79.99|6.8.6.8.........", "9.........8.8.88|....9.......9.79|638463846384...."] },
+    2: { bpm: 128, kick: ["9.......8.......|9.......8.......", "9......78.......|9......78.......", "9......78..6....|9......78..6..7."],
+      snare: ["....9.......9...|....9.......9...", "....9.......9...|....9..4.4..9..."],
+      hat: ["7...7...7...7...|7...7...7...7...", "7.5.7.5.7.5.7.5.|7.5.7.5.7.5.7.5.", "745375437453754.|7453754374537543"], open: "",
+      fills: ["9......7........|....9.....779999|7.5.7.5.7......."] },
+    7: { bpm: 124, kick: ["9.....8.........|9.....8...7.....", "9.....8...7.....|9..6..8...7.....", "9..6..8...7..6..|9..6..8.6.7..6.."],
+      snare: ["....9.......9...|....9.......9...", "....9....3..9...|....9....3..9.4."],
+      hat: ["..8...8...8...8.|..8...8...8...8.", "4.8.4.8.4.8.4.8.|4.8.4.8.4.834.8.", "4384438443844384|4384438443844384"], open: "",
+      fills: ["9.....8.9.8.....|....9.......9797|4.8.4.8.4.8.....", "9...............|....9..79..79.99|................"] },
+    9: { bpm: 128.6, kick: ["9.......8.......|9.........8.....", "9..7....8.......|9..7......8.....", "9..7....8..7..6.|9..7......8..7.."],
+      snare: ["....9.......9...|....9.......9...", "....9.......9...|....9..3....9..4"], rim: "..........6.....|..6.......6.....",
+      hat: ["8.5.8.5.8.5.8.5.|8.5.8.5.8.5.8.5.", "8646....8.4.8.86|8646.654.8468.46", "8646.6548.468.86|8646865484688486"], open: "................|..............7.",
+      fills: ["9..7....8.7.....|....9.......9.89|8646....8.......", "9..7..7.........|....9..7..7.9999|8646............", "9...............|....7.7.8.8.9999|8.8.8.8........."] },
+    11: { bpm: 130, kick: ["9..........8....|9..........8....", "9...7......8....|9.......7..8....", "9...7..6...8..6.|9...7...7..8..6."],
+      snare: ["....9.......9...|....9.......9...", "....9.......9...|....9.....5.9..."],
+      hat: ["8...8...8...8...|8...8...8...8...", "8.4684.68.4684.6|8.4684.68.4684.6", "8464846484648464|8464846484648466"], open: "......6.........|......6.......6.",
+      fills: ["9...7......8.8.8|....9..5..5.9.7.|8.4684.68......."] },
+    14: { bpm: 127, kick: ["9.....7.8.......|9.....7.8......."], snare: ["....9.......9...|....9.......9..."],
+      hat: ["7.4.7.4.7.4.7.4.|7.4.7.4.7.4.7.4.", "7443744374437443|7443744374437446"], open: "", fills: [] },
+  };
+  const beats = {};
+  for (const [number, t] of Object.entries(tracks)) {
+    const clean = { kick: [], snare: [], hat: [], "open hat": [], rim: [], layer: [] };
+    const put = (lane, bar, text) => [...(text ?? "")].forEach((c, s) => c !== "." && clean[lane].push([bar * 16 + s + 1, 0, Number(c) * 14]));
+    const two = (lane, bar, text) => { const [a, b] = (text || "|").split("|"); put(lane, bar, a); put(lane, bar + 1, b); };
+    const pick = (list, i) => list[Math.min(i, list.length - 1)];
+    // Eight sections of eight bars. What each drum does in it: nothing (-1), or which of its patterns.
+    const sections = [[1, -1, 0], [1, 0, 1], [0, 0, 1], [2, 1, 1], [-1, 0, 2], [1, 1, 2], [1, 0, 1], [0, 0, 0]];
+    sections.forEach(([k, s, h], n) => {
+      const fill = n > 0 && n < 7 && t.fills.length ? t.fills[(n - 1) % t.fills.length].split("|") : null;
+      const often = n < 4 || n > 5;
+      for (let i = 0; i < 8; i += 2) {
+        const bar = n * 8 + i;
+        const last = i === 6 && fill && often && n !== 0;
+        const lay = (lane, text) => { const [a, b] = text.split("|"); put(lane, bar, a); if (!last) put(lane, bar + 1, b); };
+        if (k >= 0) lay("kick", pick(t.kick, k));
+        if (s >= 0) lay("snare", pick(t.snare, s));
+        if (s >= 0 && t.rim) lay("rim", t.rim);
+        lay("hat", pick(t.hat, h));
+        if (h > 0 && t.open) lay("open hat", t.open);
+        if (last) ["kick", "snare", "hat"].forEach((lane, j) => put(lane, bar + 1, fill[j]));
+      }
+    });
+    beats[number] = { bpm: t.bpm, bars: 64, clean };
+  }
+  return { beats };
+}
+
+</script>
+<script>
+// The seed player's brain, on top of engine.js, which finds the real patterns. A seed is a number: the same one always gives
+// the same phrase. Kick, snare and hats are bars of the tracks. Energy takes their quietest hits away, or adds hits the
+// same track plays elsewhere. Only the snare roll is made by a rule.
+const rng = (...from) => {
+  let h = 2166136261;
+  for (const c of from.join("/")) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => { h = (h + 0x6d2b79f5) | 0; let t = Math.imul(h ^ (h >>> 15), 1 | h); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+};
+const middle = list => [...list].sort((a, b) => a - b)[list.length >> 1];
+
+// How late each step of each drum really is, where that repeats: heard four times or more, and steady. The rest stays straight.
+function readFeel(file) {
+  const feel = {};
+  for (const [number, beat] of Object.entries(file.beats)) for (const [lane, hits] of Object.entries(beat.heard ?? {})) {
+    const steps = Array.from({ length: 16 }, () => []);
+    for (const [at, late] of hits) if (Number.isFinite(late)) steps[(((at - 1) % 16) + 16) % 16].push(late);
+    steps.forEach((all, step) => {
+      if (all.length < 4) return;
+      const mid = middle(all), spread = middle(all.map(v => Math.abs(v - mid)));
+      if (Math.abs(mid) >= 0.03 && Math.abs(mid) <= 0.4 && spread <= 0.06) feel[`${number}/${lane}/${step}`] = mid;
+    });
+  }
+  return feel;
+}
+
+// Every step a track plays with each drum: how often, and its usual strength there. Energy adds from these.
+function readPool(file) {
+  const pool = {};
+  for (const [number, beat] of Object.entries(file.beats)) for (const group of GROUPS) {
+    const at = new Map();
+    for (const lane of LANES[group]) for (const [place, late, level] of beat.clean[lane] ?? []) {
+      const step = (place - 1) % 16, key = `${lane}/${step}`;
+      if (!at.has(key)) at.set(key, { step, late, lane, levels: [] });
+      at.get(key).levels.push(level);
+    }
+    pool[`${number}/${group}`] = [...at.values()].filter(h => h.levels.length > 1).map(h => ({ step: h.step, late: h.late, lane: h.lane, level: middle(h.levels), times: h.levels.length }))
+      .sort((a, b) => b.times - a.times || b.level - a.level || a.step - b.step);
+  }
+  return pool;
+}
+
+// Each whole track, bar by bar, as it was recorded: tracks[beat][bar][group] is its hits. starts: the bars where a drum comes in or leaves.
+function readTracks(file, set) {
+  return set.beats.map(({ number }) => {
+    const beat = file.beats[number], bars = Array.from({ length: beat.bars }, () => ({ kick: [], snare: [], hats: [] }));
+    for (const group of GROUPS) for (const lane of LANES[group]) for (const [at, late, level, long] of beat.clean[lane] ?? []) bars[Math.floor((at - 1) / 16)]?.[group].push({ step: (at - 1) % 16, late, level, lane, ...(long ? { long } : {}) });
+    for (const bar of bars) for (const group of GROUPS) bar[group].sort((a, b) => a.step + a.late - b.step - b.late);
+    const who = bar => GROUPS.map(g => bar[g].length > 0).join();
+    return { bars, starts: bars.map((_, i) => i).filter(i => !i || who(bars[i]) !== who(bars[i - 1])) };
+  });
+}
+
+// The five sizes of roll. steps: one that comes by itself. fast: the step a roll by hand doubles its speed from. loud: how hard.
+const run = (from, to, by) => Array.from({ length: Math.round((to - from) / by) }, (_, i) => from + i * by);
+const ROLLS = [
+  { name: "tiny", steps: run(14, 16, 1), every: 2, fast: 16, loud: 0.7 },
+  { name: "small", steps: run(12, 16, 1), every: 1, fast: 16, loud: 0.82 },
+  { name: "medium", steps: [...run(12, 14, 1), ...run(14, 16, 0.5)], every: 1, fast: 12, loud: 0.92 },
+  { name: "big", steps: [...run(8, 12, 1), ...run(12, 16, 0.5)], every: 1, fast: 8, loud: 1 },
+  { name: "huge", steps: [...run(0, 8, 2), ...run(8, 12, 1), ...run(12, 16, 0.5)], every: 1, fast: 0, loud: 1 },
+];
+const ORDERS = [[3, 1, 2], [1, 3, 2], [2, 3, 1]];   // which pairs of bars change first
+const SPARE = { kick: 4, snare: 3, hats: 16 };      // the most hits Energy adds to a bar
+
+const SET = [9, 11, 14, 2];
+
+class SeedPlayer {
+  constructor(file) {
+    this.set = readSet(file);
+    // The set's order, which is the order of the buttons too. Beats it doesn't name come after.
+    const place = b => { const i = SET.indexOf(b.number); return i < 0 ? SET.length + b.number : i; };
+    this.set.beats.sort((a, b) => place(a) - place(b));
+    this.feel = readFeel(file); this.pool = readPool(file); this.tracks = readTracks(file, this.set); this.origin = 0; this.cue = null;
+    this.energy = 0.5; this.movement = 0; this.roll = 1; this.accents = 0.5;
+    this.every = 0; this.rest = 16; this.down = null; this.here = 0; this.last = "bigger"; this.moves = { kick: true, hats: true }; this.swing = true;
+    this.out = { kick: false, snare: false, hats: false };
+    // Sounds a beat has beside its kick, snare and hat: a second snare, a rim, an open hat. Each can be taken out on its own.
+    this.mute = {};
+    this.extras = this.set.beats.map(({ number }) => GROUPS.flatMap(g => LANES[g].filter(l => l !== "layer" && file.beats[number].clean[l]?.length).slice(1)));
+    this.locked = { kick: false, snare: false, hats: false };
+    this.full = this.set.beats.map((b, i) => i).filter(i => GROUPS.every(g => this.set.beats[i].ladders[g].length));
+    if (!this.full.length) this.full = this.set.beats.map((b, i) => i);
+    const nine = this.set.beats.findIndex(b => b.number === 9);
+    this.left = {};   // for each track, the bar it was left at
+    this.now = this.track(nine < 0 ? this.full[0] : nine); this.past = []; this.keeps = [null, null, null, null];
+    this.start();
+  }
+  start() { this.bar = 0; this.here = 0; this.handNext = null; this.down = null; this.coming = null; this.over = false; }   // here is the bar being heard
+  // A phrase: pick is the beat asked for, or null for any. For each drum, its seed and its beat; seed 0 is the track's main pattern.
+  all(seed, pick) {
+    const own = { seed, beat: pick ?? this.full[Math.floor(rng(seed)() * this.full.length)] };
+    return { seed, pick, kick: own, snare: own, hats: own };
+  }
+  whole(beat) { return this.all(0, beat); }   // its main pattern
+  track(beat) { const own = { seed: 0, beat, track: true }; return { seed: 0, pick: beat, track: true, kick: own, snare: own, hats: own }; }   // all of it, as recorded
+  // The two bars being heard, going round. phase keeps them in step with where they were.
+  held() {
+    const beat = this.now.pick, all = this.tracks[beat].bars.length, d = this.resting(), h = this.here;
+    const at = d ? (d.from === null ? d.target : d.from + this.turn(d, h)) : (((h - this.origin) % all) + all) % all, first = at - at % 2;
+    const own = { seed: 0, beat, bars: [first, (first + 1) % all], phase: (((at - h) % 2) + 2) % 2 };
+    return { seed: 0, pick: beat, held: own.bars, kick: own, snare: own, hats: own };
+  }
+  // Whether the whole track plays, or a loop to jam on. The track goes on from the bar it was left at.
+  follow(on) {
+    if (on === !!this.now.track) return this.cancel();
+    const beat = this.now.pick ?? this.now[GROUPS.find(g => !this.locked[g]) ?? "kick"].beat;
+    this.to(this.hold(on ? this.track(beat) : this.held()));
+  }
+
+  // A breakdown. bars are what it plays, round and round: the track's quietest eight with no kick in them, or four, or, if it has
+  // none, what is playing without its kick and snare. It lasts until bar end, where the full beat lands.
+  resting() { return this.down && this.here < this.down.end ? this.down : null; }
+  turn(d, n) { return (((n - d.first) % d.bars.length) + d.bars.length) % d.bars.length; }
+  quietest(beat) {
+    const all = this.tracks[beat].bars;
+    for (const size of [8, 4]) {
+      let best = null;
+      for (let from = 0; from + size <= all.length; from++) {
+        const some = all.slice(from, from + size), count = some.reduce((n, b) => n + b.snare.length + b.hats.length, 0);
+        if (some.some(b => b.kick.length || !(b.snare.length + b.hats.length))) continue;
+        if (!best || count < best.count) best = { from, count, bars: some };
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  breakdown(n, k) {   // from step k of bar n. What is left of that bar comes on top
+    const beat = this.now.pick ?? this.now.hats.beat, found = this.quietest(beat), first = k ? n + 1 : n, all = this.tracks[beat].bars;
+    const bars = found?.bars ?? [0, 1].map(i => ({ kick: [], snare: [], hats: this.barOf(this.now, this.here + i).rows.hats.hits }));
+    let target = null;
+    if (this.now.track) {   // where the track goes on: the bar it was left at, or the next with everything in
+      const at = (((this.here - this.origin) % all.length) + all.length) % all.length;
+      target = at;
+      for (let i = 0; i < all.length; i++) if (GROUPS.every(g => all[(at + i) % all.length][g].length)) { target = (at + i) % all.length; break; }
+    }
+    this.down = { start: n, first, bars, from: found?.from ?? null, beat, target, length: this.rest };
+    this.land(first + this.rest);
+  }
+  land(end) { this.stay(); this.down.end = end; if (this.now.track) this.origin = end - this.down.target; }
+  // Another length for the breakdown that is playing, counted from its start. If that is already past, it ends at soonest.
+  relast(soonest) { const d = this.resting(); if (!d) return; this.land(Math.max(d.first + this.rest, soonest)); d.length = d.end - d.first; }
+  cancel() { const d = this.resting(); if (d && this.now.track) this.cue = d.target; this.down = null; }
+  quietBar(state, n, hand, d) {
+    const rows = {}, bar = d.bars[this.turn(d, n)], number = this.set.beats[d.beat].number;
+    let roll = n === d.end - 1 ? ROLLS[this.roll].steps : null;
+    if (hand !== null && (!roll || hand <= roll[0])) roll = this.handSteps(hand);
+    for (const group of GROUPS) {
+      let hits = this.energise(bar[group], group, d.beat).map(h => ({ ...h, group, at: h.step + h.late + (this.swing ? this.feel[`${number}/${h.lane}/${h.step}`] ?? 0 : 0) }));
+      if (group === "snare" && roll) hits = [...hits.filter(h => h.step < roll[0]), ...this.rollHits(state, roll, hand !== null ? ROLLS[this.roll].loud : 1)];
+      rows[group] = { hits, version: 0, beat: d.beat, top: Math.max(0, ...hits.map(h => h.level)), resting: !d.bars.some(b => b[group].length) };
+    }
+    return { n, place: n % 16, track: null, seed: state.seed, state, rows, roll, hand, byHand: !!roll, down: { left: Math.min(d.end - n, d.length), length: d.length } };
+  }
+  barsOf(state) { return state.track ? this.tracks[state.pick].bars.length : 16; }
+  barIn(beat, n) { const all = this.tracks[beat].bars; return all[(((n - this.origin) % all.length) + all.length) % all.length]; }
+  // To bar n of the track, or to the start of a part that is close by.
+  jump(n) { this.stay(); this.down = null; const near = this.tracks[this.now.pick].starts.filter(s => Math.abs(s - n) <= 2).sort((a, b) => Math.abs(a - n) - Math.abs(b - n))[0]; this.cue = near ?? n; }
+  arrive(host) { if (this.cue !== null) { this.origin = host - this.cue; this.cue = null; } }
+  // The places in the drum's ladder (sparse to busy) of its main pattern and its two variants, and which bars change first.
+  places({ seed, beat }, group) {
+    const from = this.set.beats[beat], top = from.ladders[group].length - 1;
+    if (top < 0) return null;
+    const r = rng(seed, group), lean = seed ? Math.floor(r() * 3) - 1 : 0, mix = seed ? r() : 0, turn = seed ? Math.floor(r() * 3) : group === "kick" ? 0 : 1;
+    const main = Math.max(0, Math.min(top, from.usual[group] + lean));
+    const near = Array.from({ length: top + 1 }, (_, i) => i).filter(i => i !== main).sort((a, b) => Math.abs(a - main) - Math.abs(b - main) || (mix < 0.5 ? a - b : b - a)).slice(0, 2);
+    if (near.length > 1 && mix * 2 % 1 > 0.5) near.reverse();
+    return { beat, which: [main, near[0] ?? main, near[1] ?? near[0] ?? main], order: ORDERS[turn] };
+  }
+  // Which version of a drum bar p (0 to 15) plays: 0 the main one, 1 and 2 its variants. They change in pairs of bars.
+  version(group, p, order) {
+    if (!this.moves[group]) return 0;
+    const turn = order.indexOf((p >> 1) % 4);
+    return turn < 0 || turn >= this.movement ? 0 : (turn === 2) !== (p >= 8 && this.movement > 1) ? 2 : 1;
+  }
+  // Energy, on one drum's bar. Below the middle the quietest, least important hits go, one by one. Above it, steps that the
+  // same track plays in its other bars come in, the commonest first.
+  energise(hits, group, beat) {
+    const e = this.energy;
+    if (e < 0.5) {
+      const weigh = h => h.level + (group === "snare" ? (h.step % 8 === 4 && h.lane === "snare" ? 200 : 0) : h.step === 0 ? 100 : h.step % 8 === 0 ? 30 : h.step % 4 === 0 ? 20 : h.step % 2 === 0 ? 8 : 0);
+      const least = group === "hats" ? 2 : 1, out = [...hits].sort((a, b) => weigh(a) - weigh(b) || b.step - a.step).slice(0, Math.max(0, hits.length - least));
+      const gone = new Set(out.filter((_, i) => (i + 0.5) / out.length < 1 - e * 2));
+      return hits.filter(h => !gone.has(h));
+    }
+    const used = new Set(hits.map(h => h.step)), spare = [];
+    if (hits.length) for (const h of this.pool[`${this.set.beats[beat].number}/${group}`]) if (!used.has(h.step) && spare.length < SPARE[group]) { used.add(h.step); spare.push(h); }
+    return [...hits, ...spare.filter((_, i) => (i + 0.5) / spare.length < e * 2 - 1)].sort((a, b) => a.step - b.step);
+  }
+  // The size of the roll that bar p ends with, or -1.
+  rollAt(p) {
+    const n = p + 1;
+    if (!this.every || n % this.every) return -1;
+    if (n < 16) return this.roll;
+    return this.last === "none" && this.every < 16 ? -1 : Math.min(ROLLS.length - 1, this.roll + (this.last === "bigger" ? 1 : 0));
+  }
+  // A roll by hand starts where it was pressed, and runs to the end of the bar.
+  handSteps(from) { const { every, fast } = ROLLS[this.roll]; return run(from, 16, 0.5).filter(at => at >= fast || (at - from) % every === 0); }
+  rollHits(state, steps, loud) {
+    const levels = this.set.beats[state.snare.beat].ladders.snare.flatMap(p => p.hits.flat()).filter(h => h.lane === "snare").map(h => h.level);
+    const high = Math.max(...levels, levels.length ? 0 : 110), low = Math.min(...levels, high * 0.6);
+    return steps.map((at, i) => {   // it climbs from that track's softest snare to its loudest, leaning on the beats
+      const climb = (low + (high - low) * (i + 1) / steps.length) * loud;
+      return { at, step: Math.floor(at), lane: "snare", group: "snare", roll: true, level: Math.round(at % 1 ? climb * 0.78 : at % 4 ? climb * 0.9 : climb) };
+    });
+  }
+  // One bar of a phrase: { place, rows: { kick: { hits, version, beat } ... }, roll }. roll is its steps, or null. hand is where a
+  // roll by hand starts, or null.
+  // n counts the bars played. A track has no rolls or movement added to it.
+  barOf(state, n, hand = null) {
+    if (this.down && n >= this.down.start && n < this.down.end) return this.quietBar(state, n, hand, this.down);
+    const p = n % 16, size = state.track ? -1 : this.rollAt(p), rows = {};
+    let roll = size >= 0 ? ROLLS[size].steps : null;
+    const byHand = hand !== null && (!roll || hand <= roll[0]);
+    if (byHand) roll = this.handSteps(hand);
+    for (const group of GROUPS) {
+      const own = state[group], whole = own.track, pair = own.bars?.map(i => this.tracks[own.beat].bars[i][group]), places = whole ? { beat: state[group].beat, which: [] } : this.places(state[group], group), version = group === "snare" || !places || state.track || whole || (pair && !pair.some(b => b.length)) ? 0 : this.version(group, p, places.order);
+      const ladder = places && !whole && this.set.beats[places.beat].ladders[group], place = places?.which[version];
+      let hits = (pair && !version ? this.energise(pair[(n + own.phase) % 2], group, own.beat) : whole ? this.energise(this.barIn(places.beat, n)[group], group, places.beat) : ladder ? this.energise(ladder[place].hits[p % 2], group, places.beat) : []).map(h => ({ ...h, group,
+        at: h.step + h.late + (this.swing ? this.feel[`${this.set.beats[places.beat].number}/${h.lane}/${h.step}`] ?? 0 : 0) }));
+      if (group === "snare" && roll) hits = [...hits.filter(h => h.step < roll[0]), ...this.rollHits(state, roll, byHand ? ROLLS[this.roll].loud : 1)];
+      rows[group] = { hits, version: pair || (places && place !== places.which[0]) ? version : 0, beat: places?.beat ?? null, top: Math.max(0, ...hits.map(h => h.level)) };
+    }
+    return { n, place: p, track: state.track ? (((n - this.origin) % this.barsOf(state)) + this.barsOf(state)) % this.barsOf(state) : null, seed: state.seed, state, rows, roll, hand, byHand };
+  }
+  take() {
+    const hand = this.handNext; this.handNext = null;
+    this.arrive(this.bar);
+    // The whole track has been played: the next beat of the set takes over on this bar, or, after the last, it is over (null).
+    if (this.now.track && !this.coming && this.bar - this.origin === this.barsOf(this.now)) {
+      const next = this.after();
+      if (next === null) { this.over = true; return null; }
+      this.coming = { n: this.bar, state: this.track(next) };
+    }
+    return this.barAt(this.bar++, hand);
+  }
+  after() { const next = this.now.pick + 1; return next < this.set.beats.length ? next : null; }   // the beat after this one in the set
+  // Bar n, from the beat that will be playing then
+  barAt(n, hand = null) {
+    const c = this.coming;
+    if (!c || n < c.n) return this.barOf(this.now, n, hand);
+    const was = this.origin; this.origin = c.n;
+    try { return this.barOf(c.state, n, hand); } finally { this.origin = was; }
+  }
+  handOver() { const c = this.coming; this.coming = null; this.left[this.now.pick] = 0; this.down = null; this.cue = null; this.origin = c.n; this.now = c.state; }
+  stay() { this.coming = null; this.over = false; }   // anything pressed that moves the place in the track
+  to(state) { this.past.push(this.now); this.past = this.past.slice(-32); this.swap(state); }
+  swap(state) {
+    this.stay();
+    if (this.now.track) { const all = this.barsOf(this.now); this.left[this.now.pick] = this.cue ?? this.resting()?.target ?? (((this.here - this.origin) % all) + all) % all; this.cue = null; }
+    this.down = null;
+    this.now = state;
+    if (state.track) this.cue = this.left[state.pick] ?? 0;
+  }
+  key(state) { return GROUPS.map(g => { const p = this.places(state[g], g); return state[g].track ? `${state[g].beat}t` : state[g].bars ? `${state[g].beat}h${state[g].bars}` : p && `${p.beat}:${p.which}${p.which[1] === p.which[0] || g === "snare" ? "" : p.order}`; }).join("|"); }
+
+  // New: another version of the beat asked for, or of any, for every drum that isn't locked. "locked" if all are, "only" if that
+  // beat has no other version.
+  fresh(random = Math.random) {
+    const open = GROUPS.filter(g => !this.locked[g]), pick = this.now.pick;
+    if (!open.length) return "locked";
+    const down = this.down; this.down = null;   // only to compare
+    // First choice: one that is different in this bar and the next. Then one that only differs later in the phrase.
+    const was = this.key(this.now), at = this.here, heard = state => [at, at + 1].map(p => JSON.stringify(GROUPS.map(g => this.barOf(state, p).rows[g].hits.map(h => h.at))));
+    const now = heard(this.now);
+    for (let i = 0; i < 160; i++) {
+      const to = this.hold(this.all(1 + Math.floor(random() * 9999), pick));
+      const moved = pick !== null || this.full.length < 2 || open.some(g => to[g].beat !== this.now[g].beat);
+      if (moved && this.key(to) !== was && (i >= 80 || heard(to).every((bar, n) => bar !== now[n]))) { this.down = down; this.to(to); return "new"; }
+    }
+    this.down = down;
+    return "only";
+  }
+  hold(to) { for (const g of GROUPS) if (this.locked[g]) to[g] = this.now[g]; return to; }   // a locked drum stays as it is
+  choose(beat) { if (beat === null) { if (this.now.track) this.follow(false); this.now = { ...this.now, pick: null }; } else { this.to(this.hold(this.now.track ? this.track(beat) : this.whole(beat))); this.left[beat] = 0; if (this.now.track) this.cue = 0; } }   // a beat's own button is its top
+  back() { const to = this.past.pop(); if (to) this.swap(to); return !!to; }
+  keep(i) { this.keeps[i] = this.now; }
+  recall(i) { if (this.keeps[i] && this.keeps[i] !== this.now) this.to(this.keeps[i]); }
+  loud(hit, top) { return accented(hit.level, top, this.accents * 2); }
+}
+
+// The made-up tracks, with a made-up swing that repeats on three of them.
+function madeUpSet() {
+  const file = madeUp();
+  for (const [n, late] of [[7, 0.18], [9, 0.1], [11, 0.24]]) {
+    const heard = {};
+    for (const [lane, hits] of Object.entries(file.beats[n].clean)) heard[lane] = hits.map(([at, , level], i) => [at, (at - 1) % 2 ? late + (i % 3 - 1) * 0.01 : 0, level]);
+    file.beats[n].heard = heard;
+  }
+  return file;
+}
+
+</script>
+<script>
+const KITS = {
+"A01":{"name":"Komputer","ok":true,"own":{"BD":1023,"SD":792,"CH":518,"OH":870,"RS":347},"decay":1023,"loud":{"BD":[-24.5,-19.4,-15.9],"SD":[-30.2,-23.1,-19.3],"CH":[-56.1,-48.9,-44.0],"OH":[-53.2,-45.9,-41.1],"RS":[-50.7,-43.5,-38.9]},"ring":{"BD":263,"SD":143,"CH":98},"bright":{"BD":111,"SD":447,"CH":5199},"set":{"kickDecay":0.196,"click":0.44,"snap":1.0,"snapDecay":0.328,"body":0.695,"hatTune":0.0}},
+"A02":{"name":"Electrogram","ok":true,"own":{"BD":768,"SD":1009,"CH":978,"OH":838,"RS":1023},"decay":717,"loud":{"BD":[-33.7,-25.2,-20.3],"SD":[-33.3,-23.2,-18.2],"CH":[-43.5,-36.2,-31.5],"OH":[-47.5,-40.1,-35.2],"RS":[-41.0,-37.4,-35.8]},"ring":{"BD":445,"SD":409,"CH":110},"bright":{"BD":88,"SD":378,"CH":5379},"set":{"kickDecay":0.502,"click":0.83,"snap":0.695,"snapDecay":0.235,"body":0.872,"hatTune":0.0}},
+"A03":{"name":"Humid Base","ok":true,"own":{"BD":1023,"SD":944,"CH":1023,"OH":1023,"RS":821},"decay":77,"loud":{"BD":[-30.4,-19.6,-14.3],"SD":[-43.6,-30.7,-23.3],"CH":[-55.9,-48.6,-43.9],"OH":[-47.2,-39.9,-35.0],"RS":[-48.8,-41.5,-36.7]},"ring":{"BD":253,"SD":265,"CH":71},"bright":{"BD":77,"SD":188,"CH":4704},"set":{"kickDecay":0.362,"click":0.185,"snap":0.5,"snapDecay":0.0,"body":0.0,"hatTune":0.0}},
+"A04":{"name":"Hard GT","ok":true,"own":{"BD":556,"SD":747,"CH":823,"OH":690,"RS":988},"decay":461,"loud":{"BD":[-38.5,-28.6,-23.4],"SD":[-38.8,-29.5,-24.3],"CH":[-36.0,-34.7,-34.2],"OH":[-42.7,-40.7,-40.1],"RS":[-35.7,-33.8,-33.0]},"ring":{"BD":804,"SD":193,"CH":224},"bright":{"BD":78,"SD":871,"CH":4460},"set":{"kickDecay":0.74,"click":0.635,"snap":0.96,"snapDecay":0.391,"body":0.721,"hatTune":0.0}},
+"A05":{"name":"Digitono","ok":true,"own":{"BD":1023,"SD":768,"CH":768,"OH":1023,"RS":768},"decay":1023,"loud":{"BD":[-29.1,-18.9,-13.8],"SD":[-40.0,-29.2,-23.2],"CH":[-49.9,-42.7,-37.7],"OH":[-41.5,-34.3,-29.3],"RS":[-48.0,-40.7,-35.9]},"ring":{"BD":468,"SD":287,"CH":703},"bright":{"BD":82,"SD":392,"CH":4066},"set":{"kickDecay":0.537,"click":0.5,"snap":0.5,"snapDecay":0.5,"body":1.0,"hatTune":0.0}},
+"A06":{"name":"Noid","ok":true,"own":{"BD":1023,"SD":1020,"CH":427,"OH":525,"RS":446},"decay":839,"loud":{"BD":[-29.4,-20.7,-15.3],"SD":[-37.3,-25.3,-18.6],"CH":[-49.7,-48.5,-43.7],"OH":[-52.0,-45.5,-42.3],"RS":[-49.0,-46.2,-45.3]},"ring":{"BD":388,"SD":136,"CH":193},"bright":{"BD":75,"SD":717,"CH":3644},"set":{"kickDecay":0.464,"click":0.335,"snap":1.0,"snapDecay":0.307,"body":0.0,"hatTune":-2.75}},
+"A07":{"name":"Rolling","ok":true,"own":{"BD":1023,"SD":842,"CH":1023,"OH":1023,"RS":768},"decay":158,"loud":{"BD":[-28.3,-18.9,-13.7],"SD":[-38.0,-27.7,-22.3],"CH":[-47.3,-39.9,-35.0],"OH":[-43.3,-36.4,-32.4],"RS":[-48.0,-40.7,-35.9]},"ring":{"BD":999,"SD":158,"CH":72},"bright":{"BD":62,"SD":710,"CH":3360},"set":{"kickDecay":0.815,"click":0.375,"snap":0.875,"snapDecay":0.368,"body":0.7,"hatTune":-3.5}},
+"A08":{"name":"Poly Blip","ok":true,"own":{"BD":777,"SD":1023,"CH":1023,"OH":1023,"RS":809},"decay":73,"loud":{"BD":[-32.8,-22.9,-17.7],"SD":[-34.0,-24.0,-18.8],"CH":[-41.4,-37.8,-36.2],"OH":[-42.9,-35.6,-30.7],"RS":[-41.4,-34.3,-29.9]},"ring":{"BD":1145,"SD":132,"CH":64},"bright":{"BD":76,"SD":746,"CH":7473},"set":{"kickDecay":1.0,"click":0.5,"snap":1.0,"snapDecay":0.274,"body":0.803,"hatTune":4.0}},
+"A09":{"name":"Brisk Tambs","ok":true,"own":{"BD":822,"SD":971,"CH":846,"OH":778,"RS":947},"decay":1023,"loud":{"BD":[-33.6,-23.5,-18.3],"SD":[-38.5,-26.7,-20.2],"CH":[-47.3,-40.0,-35.2],"OH":[-47.7,-40.4,-35.5],"RS":[-43.8,-36.5,-31.7]},"ring":{"BD":278,"SD":158,"CH":110},"bright":{"BD":92,"SD":419,"CH":5696},"set":{"kickDecay":0.398,"click":0.545,"snap":0.5,"snapDecay":0.423,"body":0.752,"hatTune":1.0}},
+"A10":{"name":"Mu Bass","ok":true,"own":{"BD":813,"SD":1023,"CH":1022,"OH":801,"RS":846},"decay":136,"loud":{"BD":[-33.3,-22.8,-17.5],"SD":[-34.1,-23.8,-18.2],"CH":[-41.9,-37.2,-35.1],"OH":[-38.5,-37.3,-36.9],"RS":[-37.2,-36.1,-35.7]},"ring":{"BD":265,"SD":272,"CH":77},"bright":{"BD":105,"SD":563,"CH":5053},"set":{"kickDecay":0.394,"click":0.785,"snap":1.0,"snapDecay":0.253,"body":1.0,"hatTune":0.0}},
+"A11":{"name":"Industrial","ok":true,"own":{"BD":1023,"SD":1012,"CH":1023,"OH":1023,"RS":862},"decay":231,"loud":{"BD":[-28.6,-20.4,-16.2],"SD":[-39.7,-29.6,-25.2],"CH":[-46.9,-39.5,-34.6],"OH":[-37.8,-33.4,-31.8],"RS":[-41.7,-34.4,-29.6]},"ring":{"BD":630,"SD":821,"CH":112},"bright":{"BD":81,"SD":863,"CH":5723},"set":{"kickDecay":0.593,"click":0.48,"snap":0.5,"snapDecay":1.0,"body":1.0,"hatTune":0.0}},
+"A12":{"name":"Tape Fiction","ok":true,"own":{"BD":1023,"SD":1023,"CH":768,"OH":768,"RS":1023},"decay":1023,"loud":{"BD":[-28.6,-19.1,-14.5],"SD":[-33.5,-22.9,-17.4],"CH":[-46.6,-39.3,-34.4],"OH":[-49.0,-41.7,-36.8],"RS":[-38.6,-35.7,-34.2]},"ring":{"BD":332,"SD":1834,"CH":1411},"bright":{"BD":86,"SD":854,"CH":5720},"set":{"kickDecay":0.442,"click":0.5,"snap":0.71,"snapDecay":1.0,"body":1.0,"hatTune":1.0}},
+"A13":{"name":"Bell Swing","ok":true,"own":{"BD":971,"SD":706,"CH":789,"OH":954,"RS":915},"decay":1023,"loud":{"BD":[-29.4,-19.7,-15.0],"SD":[-39.5,-29.6,-24.6],"CH":[-45.4,-38.2,-33.3],"OH":[-43.7,-36.4,-31.4],"RS":[-40.2,-34.7,-31.9]},"ring":{"BD":451,"SD":440,"CH":579},"bright":{"BD":85,"SD":2614,"CH":2934},"set":{"kickDecay":0.534,"click":0.545,"snap":1.0,"snapDecay":1.0,"body":1.0,"hatTune":11.5}},
+"A14":{"name":"Retro Bossa","ok":true,"own":{"BD":1023,"SD":1023,"CH":790,"OH":768,"RS":355},"decay":1023,"loud":{"BD":[-31.5,-21.2,-16.2],"SD":[-38.9,-26.7,-20.0],"CH":[-49.8,-42.6,-37.7],"OH":[-51.0,-43.7,-38.7],"RS":[-61.4,-54.1,-49.3]},"ring":{"BD":178,"SD":100,"CH":112},"bright":{"BD":62,"SD":473,"CH":5380},"set":{"kickDecay":0.17,"click":0.22,"snap":0.7,"snapDecay":0.203,"body":0.457,"hatTune":0.0}},
+"A15":{"name":"Slot Machine","ok":true,"own":{"BD":1023,"SD":1023,"CH":1023,"OH":890,"RS":976},"decay":121,"loud":{"BD":[-29.3,-21.1,-16.0],"SD":[-34.9,-24.4,-19.1],"CH":[-39.6,-36.8,-35.4],"OH":[-41.3,-34.0,-29.3],"RS":[-42.9,-35.6,-30.9]},"ring":{"BD":440,"SD":229,"CH":84},"bright":{"BD":81,"SD":648,"CH":4604},"set":{"kickDecay":0.498,"click":0.695,"snap":0.5,"snapDecay":0.65,"body":0.77,"hatTune":0.0}},
+"A16":{"name":"Double Faced","ok":true,"own":{"BD":964,"SD":918,"CH":1023,"OH":968,"RS":831},"decay":231,"loud":{"BD":[-29.6,-21.9,-16.9],"SD":[-40.3,-28.2,-21.5],"CH":[-46.9,-39.5,-34.6],"OH":[-43.5,-36.1,-31.2],"RS":[-41.7,-34.6,-30.1]},"ring":{"BD":1179,"SD":510,"CH":104},"bright":{"BD":63,"SD":380,"CH":5723},"set":{"kickDecay":1.0,"click":0.28,"snap":0.515,"snapDecay":0.269,"body":0.589,"hatTune":0.0}},
+"B01":{"name":"Garage Skips","ok":true,"own":{"BD":1023,"SD":768,"CH":1014,"OH":1023,"RS":742},"decay":219,"loud":{"BD":[-29.3,-19.9,-14.7],"SD":[-45.5,-33.2,-26.2],"CH":[-41.2,-36.3,-34.1],"OH":[-39.4,-35.0,-33.2],"RS":[-50.7,-43.4,-38.5]},"ring":{"BD":253,"SD":193,"CH":141},"bright":{"BD":98,"SD":667,"CH":5309},"set":{"kickDecay":0.341,"click":0.235,"snap":0.545,"snapDecay":0.5,"body":0.015,"hatTune":0.5}},
+"B02":{"name":"Half but Fast","ok":true,"own":{"BD":1023,"SD":768,"CH":768,"OH":768,"RS":768},"decay":286,"loud":{"BD":[-29.8,-19.8,-14.6],"SD":[-39.9,-29.2,-23.2],"CH":[-48.7,-41.5,-37.0],"OH":[-46.1,-38.8,-33.9],"RS":[-43.5,-38.8,-36.6]},"ring":{"BD":233,"SD":287,"CH":65},"bright":{"BD":74,"SD":395,"CH":4768},"set":{"kickDecay":0.339,"click":0.26,"snap":0.5,"snapDecay":0.5,"body":1.0,"hatTune":0.0}},
+"B03":{"name":"Light Steps","ok":true,"own":{"BD":833,"SD":829,"CH":1007,"OH":1023,"RS":768},"decay":119,"loud":{"BD":[-32.7,-24.3,-19.2],"SD":[-39.4,-28.4,-23.2],"CH":[-48.8,-41.4,-36.4],"OH":[-43.1,-35.8,-30.8],"RS":[-40.5,-38.3,-37.6]},"ring":{"BD":248,"SD":102,"CH":68},"bright":{"BD":125,"SD":584,"CH":4919},"set":{"kickDecay":0.328,"click":0.815,"snap":1.0,"snapDecay":0.204,"body":0.454,"hatTune":-2.75}},
+"B04":{"name":"Shuttling","ok":true,"own":{"BD":785,"SD":905,"CH":789,"OH":707,"RS":1023},"decay":1023,"loud":{"BD":[-33.3,-23.6,-18.4],"SD":[-37.7,-26.8,-20.7],"CH":[-47.5,-40.2,-35.3],"OH":[-47.4,-41.7,-39.1],"RS":[-56.9,-50.8,-47.6]},"ring":{"BD":388,"SD":337,"CH":130},"bright":{"BD":106,"SD":665,"CH":6649},"set":{"kickDecay":0.474,"click":0.605,"snap":0.93,"snapDecay":0.352,"body":0.804,"hatTune":3.0}},
+"B05":{"name":"Thrust","ok":true,"own":{"BD":1023,"SD":768,"CH":769,"OH":781,"RS":935},"decay":689,"loud":{"BD":[-28.8,-19.6,-14.4],"SD":[-43.4,-31.1,-24.1],"CH":[-46.0,-40.7,-38.1],"OH":[-41.6,-38.9,-38.0],"RS":[-44.0,-36.7,-32.0]},"ring":{"BD":324,"SD":214,"CH":123},"bright":{"BD":113,"SD":593,"CH":6163},"set":{"kickDecay":0.413,"click":0.28,"snap":0.66,"snapDecay":0.562,"body":0.574,"hatTune":4.5}},
+"B06":{"name":"Compact Set","ok":true,"own":{"BD":882,"SD":940,"CH":1023,"OH":960,"RS":793},"decay":34,"loud":{"BD":[-32.9,-22.7,-17.4],"SD":[-38.9,-27.5,-21.1],"CH":[-53.9,-46.6,-41.7],"OH":[-44.1,-36.8,-31.8],"RS":[-48.5,-41.2,-36.4]},"ring":{"BD":298,"SD":166,"CH":57},"bright":{"BD":75,"SD":1041,"CH":5568},"set":{"kickDecay":0.412,"click":0.235,"snap":1.0,"snapDecay":0.376,"body":0.364,"hatTune":0.0}},
+"B07":{"name":"Time App","ok":true,"own":{"BD":710,"SD":768,"CH":927,"OH":768,"RS":768},"decay":59,"loud":{"BD":[-35.7,-25.6,-20.3],"SD":[-39.9,-29.2,-23.2],"CH":[-48.5,-41.3,-36.5],"OH":[-48.0,-40.7,-35.8],"RS":[-44.4,-37.2,-32.4]},"ring":{"BD":339,"SD":285,"CH":635},"bright":{"BD":86,"SD":399,"CH":4817},"set":{"kickDecay":0.444,"click":0.6,"snap":0.5,"snapDecay":0.5,"body":1.0,"hatTune":0.0}},
+"B08":{"name":"Rave Cave","ok":true,"own":{"BD":890,"SD":739,"CH":836,"OH":774,"RS":488},"decay":1023,"loud":{"BD":[-30.6,-23.6,-19.6],"SD":[-38.6,-29.5,-25.4],"CH":[-43.4,-36.7,-32.6],"OH":[-46.5,-39.2,-34.7],"RS":[-53.4,-46.2,-41.5]},"ring":{"BD":428,"SD":1244,"CH":156},"bright":{"BD":109,"SD":694,"CH":4396},"set":{"kickDecay":0.473,"click":0.34,"snap":0.57,"snapDecay":1.0,"body":0.782,"hatTune":0.0}},
+"B09":{"name":"Hard Rubbing","ok":true,"own":{"BD":732,"SD":712,"CH":947,"OH":852,"RS":1009},"decay":1023,"loud":{"BD":[-31.3,-23.2,-18.3],"SD":[-38.6,-29.7,-24.9],"CH":[-38.4,-33.5,-30.1],"OH":[-44.1,-38.0,-34.4],"RS":[-35.9,-31.4,-27.9]},"ring":{"BD":507,"SD":334,"CH":183},"bright":{"BD":109,"SD":1059,"CH":3611},"set":{"kickDecay":0.539,"click":0.34,"snap":0.685,"snapDecay":0.72,"body":1.0,"hatTune":2.25}},
+"B10":{"name":"Prickles","ok":true,"own":{"BD":1023,"SD":768,"CH":1023,"OH":786,"RS":862},"decay":231,"loud":{"BD":[-28.6,-20.4,-16.1],"SD":[-43.6,-31.6,-25.5],"CH":[-45.9,-38.6,-33.8],"OH":[-42.7,-38.3,-36.6],"RS":[-44.6,-37.3,-32.4]},"ring":{"BD":590,"SD":189,"CH":74},"bright":{"BD":91,"SD":537,"CH":5385},"set":{"kickDecay":0.539,"click":0.48,"snap":0.5,"snapDecay":0.5,"body":0.418,"hatTune":0.0}},
+"B11":{"name":"Hard Commands","ok":true,"own":{"BD":771,"SD":768,"CH":763,"OH":768,"RS":1023},"decay":1023,"loud":{"BD":[-34.7,-24.6,-19.5],"SD":[-40.0,-29.2,-23.2],"CH":[-47.3,-40.0,-35.1],"OH":[-50.4,-43.1,-38.2],"RS":[-41.6,-34.3,-29.4]},"ring":{"BD":279,"SD":281,"CH":134},"bright":{"BD":92,"SD":397,"CH":5917},"set":{"kickDecay":0.398,"click":0.545,"snap":0.5,"snapDecay":0.5,"body":1.0,"hatTune":1.0}},
+"B12":{"name":"Speed Calling","ok":true,"own":{"BD":765,"SD":1023,"CH":562,"OH":622,"RS":768},"decay":430,"loud":{"BD":[-34.7,-23.9,-18.6],"SD":[-34.1,-24.9,-20.2],"CH":[-54.0,-46.7,-41.8],"OH":[-46.6,-43.2,-42.0],"RS":[-48.0,-40.7,-35.9]},"ring":{"BD":277,"SD":213,"CH":67},"bright":{"BD":111,"SD":875,"CH":6953},"set":{"kickDecay":0.408,"click":0.86,"snap":0.9,"snapDecay":0.453,"body":0.959,"hatTune":4.25}},
+"B13":{"name":"TV Beats","ok":true,"own":{"BD":768,"SD":1023,"CH":592,"OH":233,"RS":447},"decay":0,"loud":{"BD":[-31.5,-24.0,-19.1],"SD":[-36.6,-24.8,-18.0],"CH":[-73.8,-66.5,-61.6],"OH":[-59.8,-57.2,-56.2],"RS":[-52.3,-45.1,-40.4]},"ring":{"BD":215,"SD":367,"CH":39},"bright":{"BD":283,"SD":386,"CH":6279},"set":{"kickDecay":0.274,"click":0.67,"snap":0.81,"snapDecay":0.649,"body":0.03,"hatTune":5.0}},
+"B14":{"name":"Planet Elektr","ok":true,"own":{"BD":1023,"SD":995,"CH":518,"OH":870,"RS":358},"decay":1023,"loud":{"BD":[-31.2,-23.1,-18.0],"SD":[-35.7,-24.5,-18.6],"CH":[-57.2,-49.9,-45.1],"OH":[-53.9,-46.7,-41.8],"RS":[-59.2,-51.9,-47.0]},"ring":{"BD":205,"SD":133,"CH":95},"bright":{"BD":137,"SD":667,"CH":5380},"set":{"kickDecay":0.196,"click":0.44,"snap":1.0,"snapDecay":0.298,"body":0.695,"hatTune":0.0}},
+"B15":{"name":"Disco Rounds","ok":true,"own":{"BD":768,"SD":1023,"CH":592,"OH":691,"RS":463},"decay":1023,"loud":{"BD":[-36.4,-29.0,-24.0],"SD":[-34.3,-23.8,-18.9],"CH":[-47.7,-44.5,-43.3],"OH":[-43.6,-41.1,-40.2],"RS":[-48.8,-45.4,-44.2]},"ring":{"BD":280,"SD":364,"CH":140},"bright":{"BD":286,"SD":408,"CH":6895},"set":{"kickDecay":0.359,"click":0.605,"snap":0.81,"snapDecay":0.453,"body":0.799,"hatTune":2.0}},
+"B16":{"name":"Minimalist","ok":true,"own":{"BD":1023,"SD":729,"CH":863,"OH":776,"RS":702},"decay":1023,"loud":{"BD":[-29.9,-21.5,-17.2],"SD":[-41.0,-30.9,-25.7],"CH":[-45.1,-38.0,-33.5],"OH":[-49.3,-42.1,-37.4],"RS":[-43.7,-41.2,-40.0]},"ring":{"BD":267,"SD":173,"CH":116},"bright":{"BD":96,"SD":628,"CH":5381},"set":{"kickDecay":0.361,"click":0.5,"snap":0.7,"snapDecay":0.41,"body":0.395,"hatTune":0.0}},
+"C01":{"name":"Bear Trap","ok":true,"own":{"BD":908,"SD":787,"CH":1023,"OH":768,"RS":768},"decay":441,"loud":{"BD":[-30.6,-23.8,-20.5],"SD":[-47.0,-36.3,-32.1],"CH":[-43.8,-36.5,-32.1],"OH":[-49.4,-42.1,-37.1],"RS":[-48.0,-40.7,-35.9]},"ring":{"BD":1231,"SD":128,"CH":82},"bright":{"BD":62,"SD":1102,"CH":6623},"set":{"kickDecay":1.0,"click":0.475,"snap":0.5,"snapDecay":0.268,"body":0.411,"hatTune":7.75}},
+"C02":{"name":"Trap Hop","ok":true,"own":{"BD":1023,"SD":507,"CH":810,"OH":518,"RS":400},"decay":1023,"loud":{"BD":[-28.8,-19.2,-14.1],"SD":[-51.0,-38.8,-32.4],"CH":[-47.8,-40.5,-35.7],"OH":[-52.9,-45.6,-40.7],"RS":[-60.1,-52.9,-48.0]},"ring":{"BD":1165,"SD":102,"CH":116},"bright":{"BD":48,"SD":286,"CH":5380},"set":{"kickDecay":1.0,"click":0.4,"snap":0.5,"snapDecay":0.233,"body":0.288,"hatTune":0.0}},
+"C03":{"name":"Disposition","ok":true,"own":{"BD":937,"SD":787,"CH":1023,"OH":768,"RS":1023},"decay":441,"loud":{"BD":[-30.1,-20.5,-15.3],"SD":[-47.0,-36.3,-31.6],"CH":[-42.6,-35.3,-30.5],"OH":[-49.4,-42.1,-37.1],"RS":[-34.4,-27.2,-22.6]},"ring":{"BD":1175,"SD":126,"CH":102},"bright":{"BD":65,"SD":1031,"CH":4780},"set":{"kickDecay":1.0,"click":0.495,"snap":0.5,"snapDecay":0.268,"body":0.411,"hatTune":2.0}},
+"C04":{"name":"Delta Prism","ok":true,"own":{"BD":1023,"SD":1023,"CH":968,"OH":877,"RS":768},"decay":1023,"loud":{"BD":[-29.8,-21.5,-16.5],"SD":[-34.8,-25.5,-21.5],"CH":[-42.9,-35.6,-30.8],"OH":[-45.3,-38.0,-33.0],"RS":[-52.8,-45.6,-40.7]},"ring":{"BD":200,"SD":734,"CH":116},"bright":{"BD":120,"SD":901,"CH":5380},"set":{"kickDecay":0.274,"click":0.6,"snap":0.7,"snapDecay":0.541,"body":0.353,"hatTune":0.0}},
+"C05":{"name":"Funk Boom","ok":false,"own":{"BD":1023,"SD":772,"CH":627,"OH":0,"RS":519},"decay":426,"loud":{"BD":[-28.6,-19.2,-14.0],"SD":[-38.1,-28.1,-22.8],"CH":[-49.6,-42.3,-37.5],"OH":[-92,-84,-80],"RS":[-48.3,-41.1,-36.4]},"ring":{"BD":889,"SD":244,"CH":107},"bright":{"BD":66,"SD":571,"CH":4266},"set":{"kickDecay":0.759,"click":0.6,"snap":0.695,"snapDecay":0.509,"body":1.0,"hatTune":0.0}},
+"C06":{"name":"Get To","ok":true,"own":{"BD":768,"SD":774,"CH":936,"OH":724,"RS":768},"decay":1023,"loud":{"BD":[-31.3,-24.8,-20.2],"SD":[-35.7,-27.6,-22.4],"CH":[-42.3,-35.7,-31.2],"OH":[-44.7,-37.5,-32.7],"RS":[-42.8,-37.3,-33.6]},"ring":{"BD":862,"SD":349,"CH":158},"bright":{"BD":77,"SD":351,"CH":4003},"set":{"kickDecay":0.674,"click":0.0,"snap":0.5,"snapDecay":0.5,"body":1.0,"hatTune":0.0}},
+"C07":{"name":"Miryapod","ok":true,"own":{"BD":1023,"SD":856,"CH":686,"OH":730,"RS":691},"decay":154,"loud":{"BD":[-30.1,-20.1,-14.9],"SD":[-41.4,-29.2,-23.4],"CH":[-49.5,-44.8,-42.5],"OH":[-48.6,-42.3,-38.7],"RS":[-46.6,-43.1,-41.5]},"ring":{"BD":242,"SD":74,"CH":63},"bright":{"BD":81,"SD":246,"CH":6709},"set":{"kickDecay":0.348,"click":0.3,"snap":0.685,"snapDecay":0.031,"body":0.512,"hatTune":1.5}},
+"C08":{"name":"Easy Footwork","ok":true,"own":{"BD":1023,"SD":872,"CH":933,"OH":576,"RS":1023},"decay":2,"loud":{"BD":[-29.5,-18.8,-13.5],"SD":[-41.6,-29.6,-22.9],"CH":[-53.4,-46.3,-41.8],"OH":[-52.0,-48.5,-46.8],"RS":[-52.4,-45.0,-40.0]},"ring":{"BD":546,"SD":107,"CH":40},"bright":{"BD":66,"SD":351,"CH":6381},"set":{"kickDecay":0.6,"click":0.25,"snap":0.5,"snapDecay":0.245,"body":0.668,"hatTune":1.0}},
+"C09":{"name":"Dub Hoverer","ok":true,"own":{"BD":710,"SD":768,"CH":927,"OH":768,"RS":768},"decay":59,"loud":{"BD":[-35.7,-25.5,-20.3],"SD":[-40.9,-30.2,-24.8],"CH":[-52.1,-44.8,-39.8],"OH":[-47.9,-40.6,-35.7],"RS":[-43.2,-36.0,-31.2]},"ring":{"BD":365,"SD":212,"CH":585},"bright":{"BD":86,"SD":444,"CH":5766},"set":{"kickDecay":0.455,"click":0.6,"snap":0.5,"snapDecay":0.354,"body":0.424,"hatTune":0.0}},
+"C10":{"name":"Back Alley","ok":true,"own":{"BD":768,"SD":768,"CH":783,"OH":353,"RS":768},"decay":1023,"loud":{"BD":[-34.6,-24.1,-18.9],"SD":[-40.0,-29.2,-23.2],"CH":[-49.1,-41.8,-37.0],"OH":[-61.2,-54.0,-49.1],"RS":[-46.3,-39.1,-34.2]},"ring":{"BD":2170,"SD":281,"CH":723},"bright":{"BD":99,"SD":395,"CH":3844},"set":{"kickDecay":0.389,"click":0.5,"snap":0.5,"snapDecay":0.5,"body":1.0,"hatTune":0.0}},
+"C11":{"name":"Modern","ok":true,"own":{"BD":1008,"SD":688,"CH":908,"OH":407,"RS":812},"decay":687,"loud":{"BD":[-31.1,-20.4,-15.1],"SD":[-46.0,-33.6,-27.3],"CH":[-49.8,-42.5,-37.7],"OH":[-65.3,-57.9,-53.0],"RS":[-42.0,-37.8,-35.9]},"ring":{"BD":256,"SD":99,"CH":131},"bright":{"BD":72,"SD":279,"CH":7165},"set":{"kickDecay":0.348,"click":0.195,"snap":0.5,"snapDecay":0.088,"body":0.194,"hatTune":3.0}},
+"C12":{"name":"Land of House","ok":true,"own":{"BD":951,"SD":768,"CH":625,"OH":425,"RS":768},"decay":197,"loud":{"BD":[-30.0,-19.8,-14.9],"SD":[-43.6,-30.8,-24.2],"CH":[-47.6,-42.1,-39.5],"OH":[-61.2,-53.9,-49.0],"RS":[-43.4,-36.1,-31.5]},"ring":{"BD":208,"SD":89,"CH":106},"bright":{"BD":74,"SD":282,"CH":5964},"set":{"kickDecay":0.295,"click":0.25,"snap":0.265,"snapDecay":0.088,"body":0.096,"hatTune":0.0}},
+"C13":{"name":"Hard Bongos","ok":true,"own":{"BD":1023,"SD":768,"CH":1023,"OH":543,"RS":768},"decay":290,"loud":{"BD":[-30.5,-20.4,-15.3],"SD":[-40.2,-29.3,-23.2],"CH":[-36.4,-33.3,-32.1],"OH":[-51.0,-47.3,-46.0],"RS":[-39.6,-34.8,-32.9]},"ring":{"BD":854,"SD":286,"CH":150},"bright":{"BD":79,"SD":394,"CH":6484},"set":{"kickDecay":0.39,"click":0.285,"snap":0.5,"snapDecay":0.5,"body":1.0,"hatTune":1.0}},
+"C14":{"name":"Distorted Air","ok":true,"own":{"BD":768,"SD":1023,"CH":702,"OH":840,"RS":1023},"decay":1023,"loud":{"BD":[-30.3,-22.7,-17.9],"SD":[-34.2,-25.6,-21.1],"CH":[-38.9,-38.0,-37.8],"OH":[-45.2,-40.1,-35.3],"RS":[-40.6,-33.8,-29.4]},"ring":{"BD":1126,"SD":276,"CH":145},"bright":{"BD":81,"SD":806,"CH":3287},"set":{"kickDecay":0.866,"click":0.5,"snap":0.5,"snapDecay":0.731,"body":0.524,"hatTune":-10.0}},
+"C15":{"name":"Hard Slapper","ok":true,"own":{"BD":732,"SD":712,"CH":947,"OH":819,"RS":1009},"decay":1023,"loud":{"BD":[-31.1,-22.9,-18.0],"SD":[-39.2,-29.9,-24.8],"CH":[-39.3,-33.9,-30.2],"OH":[-44.5,-38.3,-34.3],"RS":[-38.5,-32.7,-28.6]},"ring":{"BD":1262,"SD":314,"CH":142},"bright":{"BD":86,"SD":1119,"CH":4288},"set":{"kickDecay":1.0,"click":0.34,"snap":0.685,"snapDecay":0.72,"body":1.0,"hatTune":2.25}},
+"C16":{"name":"Industbox","ok":true,"own":{"BD":756,"SD":768,"CH":549,"OH":722,"RS":845},"decay":1023,"loud":{"BD":[-30.3,-22.9,-18.4],"SD":[-35.1,-27.6,-22.5],"CH":[-46.1,-40.2,-36.8],"OH":[-42.4,-37.4,-34.2],"RS":[-42.5,-37.4,-34.0]},"ring":{"BD":413,"SD":365,"CH":142},"bright":{"BD":103,"SD":364,"CH":4869},"set":{"kickDecay":0.412,"click":0.605,"snap":0.5,"snapDecay":0.5,"body":1.0,"hatTune":0.0}},
+"D01":{"name":"Jacq Funq","ok":true,"own":{"BD":902,"SD":768,"CH":768,"OH":768,"RS":1023},"decay":1023,"loud":{"BD":[-31.4,-23.1,-18.0],"SD":[-40.0,-29.2,-23.2],"CH":[-46.9,-39.6,-34.8],"OH":[-49.4,-42.1,-37.1],"RS":[-38.2,-33.9,-32.1]},"ring":{"BD":358,"SD":318,"CH":153},"bright":{"BD":94,"SD":516,"CH":4955},"set":{"kickDecay":0.373,"click":0.645,"snap":0.5,"snapDecay":0.837,"body":1.0,"hatTune":0.0}},
+"D02":{"name":"Jazzy Breaks","ok":true,"own":{"BD":947,"SD":1023,"CH":687,"OH":1017,"RS":800},"decay":1023,"loud":{"BD":[-33.5,-27.8,-24.6],"SD":[-37.9,-30.6,-27.5],"CH":[-54.0,-46.9,-42.5],"OH":[-49.2,-41.9,-37.5],"RS":[-46.0,-38.6,-33.8]},"ring":{"BD":281,"SD":162,"CH":450},"bright":{"BD":102,"SD":1337,"CH":4459},"set":{"kickDecay":0.278,"click":0.55,"snap":1.0,"snapDecay":0.282,"body":0.479,"hatTune":0.0}},
+"D03":{"name":"Downward","ok":true,"own":{"BD":1023,"SD":1020,"CH":768,"OH":738,"RS":675},"decay":1023,"loud":{"BD":[-28.8,-19.6,-14.9],"SD":[-35.9,-26.5,-20.8],"CH":[-38.4,-33.9,-31.0],"OH":[-41.7,-36.2,-33.0],"RS":[-34.5,-31.4,-29.0]},"ring":{"BD":412,"SD":390,"CH":144},"bright":{"BD":79,"SD":1569,"CH":4492},"set":{"kickDecay":0.483,"click":0.5,"snap":0.58,"snapDecay":0.835,"body":0.416,"hatTune":0.0}},
+"D04":{"name":"Muffle Funk","ok":true,"own":{"BD":1006,"SD":1023,"CH":590,"OH":480,"RS":568},"decay":1023,"loud":{"BD":[-30.3,-22.1,-17.1],"SD":[-37.8,-25.7,-19.0],"CH":[-53.3,-46.0,-41.3],"OH":[-52.0,-44.8,-40.0],"RS":[-50.0,-42.7,-37.9]},"ring":{"BD":331,"SD":167,"CH":84},"bright":{"BD":83,"SD":549,"CH":4713},"set":{"kickDecay":0.394,"click":0.6,"snap":0.5,"snapDecay":0.444,"body":0.485,"hatTune":0.0}},
+"D05":{"name":"Heavy Reflec","ok":true,"own":{"BD":890,"SD":739,"CH":836,"OH":774,"RS":488},"decay":1023,"loud":{"BD":[-30.3,-23.5,-19.6],"SD":[-38.6,-29.5,-25.5],"CH":[-45.1,-38.0,-33.6],"OH":[-41.5,-35.0,-31.1],"RS":[-55.1,-47.8,-43.1]},"ring":{"BD":1221,"SD":1319,"CH":185},"bright":{"BD":78,"SD":710,"CH":3881},"set":{"kickDecay":0.993,"click":0.34,"snap":0.57,"snapDecay":1.0,"body":0.782,"hatTune":0.0}},
+"D06":{"name":"Mole's Gride","ok":true,"own":{"BD":908,"SD":744,"CH":872,"OH":710,"RS":768},"decay":1023,"loud":{"BD":[-30.7,-21.2,-16.9],"SD":[-39.3,-29.5,-24.2],"CH":[-47.7,-40.2,-37.6],"OH":[-40.2,-38.3,-37.8],"RS":[-47.0,-39.8,-35.0]},"ring":{"BD":1163,"SD":139,"CH":67},"bright":{"BD":67,"SD":705,"CH":5717},"set":{"kickDecay":1.0,"click":0.535,"snap":0.96,"snapDecay":0.291,"body":0.776,"hatTune":1.75}},
+"D07":{"name":"Tri Dubwise","ok":true,"own":{"BD":768,"SD":767,"CH":880,"OH":768,"RS":768},"decay":636,"loud":{"BD":[-33.0,-23.4,-19.2],"SD":[-41.4,-31.6,-27.3],"CH":[-45.3,-38.3,-33.4],"OH":[-51.8,-44.5,-39.5],"RS":[-54.8,-47.5,-42.7]},"ring":{"BD":759,"SD":2991,"CH":338},"bright":{"BD":69,"SD":667,"CH":4677},"set":{"kickDecay":0.709,"click":0.405,"snap":0.5,"snapDecay":1.0,"body":1.0,"hatTune":0.0}},
+"D08":{"name":"Even Counts","ok":true,"own":{"BD":976,"SD":768,"CH":768,"OH":768,"RS":768},"decay":1023,"loud":{"BD":[-30.6,-22.3,-17.5],"SD":[-39.1,-28.7,-23.0],"CH":[-43.9,-36.7,-31.9],"OH":[-46.1,-38.7,-33.8],"RS":[-48.6,-41.3,-36.5]},"ring":{"BD":272,"SD":322,"CH":118},"bright":{"BD":116,"SD":560,"CH":4670},"set":{"kickDecay":0.207,"click":0.475,"snap":0.5,"snapDecay":0.5,"body":1.0,"hatTune":0.0}},
+"D09":{"name":"Woodpeck","ok":true,"own":{"BD":981,"SD":488,"CH":572,"OH":923,"RS":1023},"decay":1023,"loud":{"BD":[-30.2,-19.9,-15.0],"SD":[-47.8,-37.4,-32.3],"CH":[-53.1,-45.8,-41.0],"OH":[-47.6,-40.3,-35.3],"RS":[-43.3,-36.1,-31.4]},"ring":{"BD":275,"SD":383,"CH":203},"bright":{"BD":92,"SD":2260,"CH":4361},"set":{"kickDecay":0.383,"click":0.5,"snap":1.0,"snapDecay":0.925,"body":0.417,"hatTune":0.0}},
+"D10":{"name":"Moving Cows","ok":true,"own":{"BD":768,"SD":768,"CH":681,"OH":1023,"RS":849},"decay":421,"loud":{"BD":[-34.0,-27.7,-24.3],"SD":[-39.6,-29.9,-24.9],"CH":[-48.4,-41.1,-36.6],"OH":[-42.4,-35.9,-32.4],"RS":[-42.5,-35.6,-31.5]},"ring":{"BD":435,"SD":321,"CH":316},"bright":{"BD":96,"SD":376,"CH":3344},"set":{"kickDecay":0.499,"click":0.71,"snap":0.5,"snapDecay":0.5,"body":1.0,"hatTune":-4.25}},
+"D11":{"name":"Taiko Loop","ok":true,"own":{"BD":908,"SD":744,"CH":872,"OH":710,"RS":768},"decay":1023,"loud":{"BD":[-31.7,-22.5,-18.1],"SD":[-39.3,-29.6,-24.2],"CH":[-49.4,-39.5,-37.2],"OH":[-43.6,-40.0,-38.7],"RS":[-47.9,-40.7,-35.8]},"ring":{"BD":300,"SD":137,"CH":99},"bright":{"BD":96,"SD":693,"CH":5764},"set":{"kickDecay":0.407,"click":0.535,"snap":0.96,"snapDecay":0.291,"body":0.776,"hatTune":1.75}},
+"D12":{"name":"Blow n Inhale","ok":true,"own":{"BD":1023,"SD":698,"CH":1023,"OH":1023,"RS":768},"decay":534,"loud":{"BD":[-29.3,-19.2,-14.0],"SD":[-40.2,-30.3,-25.5],"CH":[-60.9,-53.7,-48.7],"OH":[-38.9,-31.6,-26.9],"RS":[-47.0,-39.8,-35.0]},"ring":{"BD":318,"SD":345,"CH":138},"bright":{"BD":75,"SD":650,"CH":3354},"set":{"kickDecay":0.426,"click":0.495,"snap":0.675,"snapDecay":0.468,"body":0.79,"hatTune":0.0}},
+"D13":{"name":"Electro Rcvr","ok":true,"own":{"BD":1023,"SD":1023,"CH":1023,"OH":1023,"RS":969},"decay":459,"loud":{"BD":[-29.5,-21.1,-16.3],"SD":[-35.8,-25.3,-20.1],"CH":[-44.5,-37.2,-32.5],"OH":[-40.8,-33.5,-28.6],"RS":[-41.1,-33.8,-29.0]},"ring":{"BD":277,"SD":432,"CH":87},"bright":{"BD":97,"SD":1513,"CH":6186},"set":{"kickDecay":0.367,"click":0.575,"snap":0.765,"snapDecay":0.999,"body":0.522,"hatTune":0.0}},
+"D14":{"name":"Donca Rock","ok":true,"own":{"BD":1023,"SD":1023,"CH":790,"OH":768,"RS":872},"decay":1023,"loud":{"BD":[-31.4,-21.1,-16.1],"SD":[-38.9,-26.7,-20.0],"CH":[-49.8,-42.6,-37.7],"OH":[-51.0,-43.7,-38.7],"RS":[-44.8,-37.6,-32.8]},"ring":{"BD":178,"SD":101,"CH":113},"bright":{"BD":61,"SD":471,"CH":5380},"set":{"kickDecay":0.17,"click":0.22,"snap":0.7,"snapDecay":0.203,"body":0.457,"hatTune":0.0}},
+"D15":{"name":"Checkout","ok":true,"own":{"BD":1023,"SD":1023,"CH":916,"OH":724,"RS":969},"decay":459,"loud":{"BD":[-29.5,-21.2,-16.5],"SD":[-35.6,-25.4,-20.1],"CH":[-42.8,-35.6,-30.9],"OH":[-48.1,-40.7,-35.8],"RS":[-40.5,-33.2,-28.4]},"ring":{"BD":398,"SD":423,"CH":142},"bright":{"BD":95,"SD":1511,"CH":4658},"set":{"kickDecay":0.479,"click":0.575,"snap":0.765,"snapDecay":0.999,"body":0.522,"hatTune":0.0}},
+"D16":{"name":"Triplet Pops","ok":true,"own":{"BD":1023,"SD":997,"CH":585,"OH":768,"RS":846},"decay":326,"loud":{"BD":[-29.4,-19.9,-14.9],"SD":[-37.7,-26.1,-19.7],"CH":[-52.2,-47.0,-44.7],"OH":[-52.0,-44.7,-39.7],"RS":[-44.8,-42.4,-41.1]},"ring":{"BD":194,"SD":135,"CH":92},"bright":{"BD":101,"SD":462,"CH":5853},"set":{"kickDecay":0.25,"click":0.5,"snap":0.5,"snapDecay":0.373,"body":0.695,"hatTune":0.0}}
+};
+
+// The drumlogue set up from a beat's sound DNA: which kit, and then every drum in it. The DNA is how long and how bright the record's
+// drums are, and how loud against each other. KITS is every factory kit: its own knob positions (from its file) and how it measures.
+// What a knob does was worked out from all 64 kits together. Tried on kits it hadn't seen, the kick's length came within 12% for half of
+// them, the snare's brightness within 14%, and the snare's length within 30%. The hat's decay is still an estimate.
+const DRUM_PARTS = ["BD", "SD", "CH", "OH", "RS"];
+const KICK_DB = -18;                                       // every beat's kick is this loud, so changing beat never loses weight
+const octaves = (a, b) => Math.log2(a / b), within = (v, low, high) => Math.max(low, Math.min(high, v));
+const loudAt = ([soft, mid, hard], v) => v <= 80 ? soft + (mid - soft) * (v - 30) / 50 : mid + (hard - mid) * (v - 80) / 47;
+const knob = part => Math.round(within(part, 0, 1) * 127);
+const kickCurve = d => 5.021 * d - 1.393 * d * d, snapCurve = a => 1.789 * a + 1.13 * a * a;   // octaves of length
+const solve = (curve, want) => { let best = 0; for (let i = 0; i <= 127; i++) if (Math.abs(curve(i / 127) - want) < Math.abs(curve(best / 127) - want)) best = i; return best / 127; };
+
+// Everything to set on one kit for this DNA, and how far from the record it still is.
+function dress(name, dna, usual = {}) {
+  const kit = KITS[name], own = kit.set, ring = dna.ring_ms, bright = dna.bright_hz, off = {}, knobs = [];
+  const gap = (key, octs, weight) => { off[key] = (off[key] ?? 0) + Math.abs(octs) * weight; };
+  // Kick: its length, then its click for how bright it is
+  let decay = own.kickDecay;
+  if (ring.kick) { const want = octaves(ring.kick, kit.ring.BD); decay = solve(d => kickCurve(d) - kickCurve(own.kickDecay), want); gap("kick", want - kickCurve(decay) + kickCurve(own.kickDecay), 1); gap("kick", want, 0.1); }
+  const click = within(own.click + octaves(bright.kick, kit.bright.BD) + 0.935 * (decay - own.kickDecay), 0, 1);
+  gap("kick", octaves(bright.kick, kit.bright.BD) + 0.935 * (decay - own.kickDecay) - (click - own.click), 0.5);
+  knobs.push(["BD", "decay", knob(decay)], ["BD", "attack", knob(click)]);
+  // Snare: how long its noise and its body ring, then how much noise, for how bright it is
+  let snap = own.snapDecay, body = own.body, crack = own.snap;
+  if (ring.snare) { const want = within(octaves(ring.snare, kit.ring.SD), -1.5, 1.5); snap = Math.max(0.06, solve(a => snapCurve(a) - snapCurve(own.snapDecay), want)); body = snap < own.snapDecay ? own.body * snap / own.snapDecay : own.body; gap("snare", octaves(ring.snare, kit.ring.SD) - snapCurve(snap) + snapCurve(own.snapDecay), 0.3); }
+  if (bright.snare) { const want = octaves(bright.snare, kit.bright.SD) - 1.801 * (snap - own.snapDecay) + 0.565 * (body - own.body); crack = within(own.snap + want / 1.679, 0.2, 1); gap("snare", want - 1.679 * (crack - own.snap), 0.5); }
+  knobs.push(["SD", "snappy_decay", knob(snap)], ["SD", "decay", knob(body)], ["SD", "snappy_level", knob(crack)]);
+  // Hats: pitch for how bright, then how long. No knob makes a short sample longer, so one that is too short counts most
+  const pitch = 12 * octaves(bright.hat, kit.bright.CH), semis = within(pitch, -5, 5), long = octaves(ring.hat ?? 200, kit.ring.CH);
+  gap("hat", (pitch - semis) / 12, 1.5); gap("hat", semis / 12, 0.4); gap("hat", Math.max(0, long), 1); gap("hat", Math.min(0, long), 0.2);
+  const hatDecay = Math.round(within(kit.decay / 8.055 + 30 * long, 8, 127));
+  knobs.push(["CH", "tune", Math.round(within(64 + (own.hatTune + semis) * 2.65, 0, 127))]);
+  // Levels: the kick always the same, the others as far under it as on the record. No open hat or rim is measured: with the hats, and under the snare
+  const at = part => loudAt(kit.loud[part], usual[part] ?? 110), set = (part, dB) => { const v = kit.own[part] / 8.055 * 10 ** ((dB - at(part)) / 40); knobs.push([part, "level", Math.round(within(v, 1, 127))]); return Math.max(0, 40 * Math.log10(v / 127)); };
+  const lost = set("BD", KICK_DB), kick = KICK_DB - lost;
+  gap("level", lost / 6, 0.5); gap("level", set("SD", kick + dna.level_db.snare) / 6, 0.5); gap("level", set("CH", kick + dna.level_db.hat) / 6, 0.5);
+  set("OH", kick + dna.level_db.hat); set("RS", kick + dna.level_db.snare - 10);
+  return { kit: name, knobs, decay: hatDecay, off: Object.values(off).reduce((a, b) => a + b, 0), parts: off };
+}
+const nearestKits = (dna, usual, n = 3) => Object.keys(KITS).filter(k => KITS[k].ok).map(k => dress(k, dna, usual)).sort((a, b) => a.off - b.off).slice(0, n).map(d => d.kit);
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const NAMES = { kick: "Kick", snare: "Snare", hats: "Hats" };
+const COLOUR = { kick: "#ffb53a", snare: "#ff6a4c", hats: "#6fcfe6" };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const say = (e, text) => { if (e.textContent !== text) e.textContent = text; };
+let player, bpm, source = "", now = null, peek = null, view = "circle";
+try { view = localStorage.getItem("seed-view") === "rows" ? "rows" : "circle"; } catch {}
+
+const sound = {};
+for (const g of GROUPS) sound[g] = { level: 80, tune: 50, decay: 50 };
+// ---- Sound: stand-ins for the drumlogue
+let ctx, out, squash, noise, metal;
+const ringing = {};
+function wake() {
+  if (ctx) return ctx.resume();
+  ctx = new AudioContext();
+  squash = ctx.createDynamicsCompressor();
+  squash.threshold.value = -10; squash.ratio.value = 4; squash.release.value = 0.12;
+  out = ctx.createGain(); out.gain.value = 0.8; out.connect(squash).connect(ctx.destination);
+  noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const n = noise.getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+  metal = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const m = metal.getChannelData(0), f = [2050, 3041, 3697, 5229, 5404, 8011];
+  for (let i = 0; i < m.length; i++) { let v = 0; for (const hz of f) v += (i * hz / ctx.sampleRate) % 1 < 0.5 ? 1 : -1; m[i] = v / 9 + n[i] * 0.45; }
+  return ctx.resume();
+}
+function fade(t, level, seconds, attack = 0.0005) {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + seconds);
+  g.connect(out); return g;
+}
+function tone(t, from, to, sweep, level, seconds, type = "sine") {
+  const o = ctx.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + sweep);
+  o.connect(fade(t, level, seconds)); o.start(t); o.stop(t + seconds + 0.05);
+}
+function hiss(t, buffer, kind, hz, level, seconds, rate = 1, q = 0.7) {
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = fade(t, level, seconds);
+  s.buffer = buffer; s.loop = true; s.playbackRate.value = rate; f.type = kind; f.frequency.value = hz; f.Q.value = q;
+  s.connect(f).connect(g); s.start(t, Math.random() * 0.5); s.stop(t + seconds + 0.05); return g;
+}
+function strike(hit, t) {
+  const s = sound[hit.group], loud = (hit.level / 127) ** 1.6 * (s.level / 80) ** 1.5;
+  const pitch = 2 ** ((s.tune - 50) / 50), long = 3 ** ((s.decay - 50) / 50);
+  if (loud < 0.001) return;
+  if (hit.lane === "kick") { tone(t, 190 * pitch, 50 * pitch, 0.045, loud, 0.3 * long); hiss(t, noise, "lowpass", 2500, loud * 0.12, 0.012); }
+  if (hit.lane === "snare") { tone(t, 240 * pitch, 178 * pitch, 0.03, loud * 0.4, 0.11 * long, "triangle"); hiss(t, noise, "highpass", 1500 * pitch, loud * 0.42, 0.17 * long); }
+  if (hit.lane === "layer") tone(t, 150 * pitch, 120 * pitch, 0.03, loud * 0.5, 0.16 * long);
+  if (hit.lane === "snare 2") { tone(t, 190 * pitch, 168 * pitch, 0.03, loud * 0.5, 0.08 * long, "triangle"); hiss(t, noise, "bandpass", 1700 * pitch, loud * 0.5, 0.11 * long, 1, 0.8); }
+  if (hit.lane === "rim") { tone(t, 840 * pitch, 800 * pitch, 0.01, loud * 0.4, 0.035 * long, "triangle"); hiss(t, noise, "bandpass", 2600 * pitch, loud * 0.4, 0.02 * long, 1, 2); }
+  if (hit.group === "hats") {
+    if (ringing.g) { ringing.g.gain.cancelScheduledValues(t); ringing.g.gain.setTargetAtTime(0.0001, t, 0.006); ringing.g = null; }
+    const open = hit.lane === "open hat";
+    const g = hiss(t, metal, "highpass", 7200, loud * 0.75, (open ? 0.3 : 0.045) * long * (hit.long ?? 1), pitch);
+    if (open) ringing.g = g;
+  }
+}
+
+
+
+// ---- The drumlogue, over USB. What it is sent is what drumlogue.py in drumlogue-tools sends: the kit, a second for it to load,
+// its knobs, then notes. Channels 1 to 12, one for each part. Nothing is saved on it.
+const PARTS = {"BD": [1, {"level": 7, "pan": 10, "reverb_send": 91, "delay_send": 92, "tune": 20, "drive": 21, "attack": 22, "decay": 23, "sweep": 24, "sweep_time": 25, "hold": 26}], "SD": [2, {"level": 7, "pan": 10, "reverb_send": 91, "delay_send": 92, "tune": 25, "snappy_level": 26, "snappy_decay": 27, "decay": 28, "tone": 29}], "LT": [3, {"level": 7, "pan": 10, "reverb_send": 91, "delay_send": 92, "tune": 46, "detune": 47, "decay": 48, "sweep": 49, "attack": 50, "drive": 51}], "HT": [4, {"level": 7, "pan": 10, "reverb_send": 91, "delay_send": 92, "tune": 50, "detune": 51, "decay": 52, "sweep": 53, "attack": 54, "drive": 55}], "CH": [5, {"level": 7, "pan": 10, "reverb_send": 91, "delay_send": 92, "tune": 61, "decay": 62, "attack": 63, "sample_start": 80, "sample_end": 81}], "OH": [6, {"level": 7, "pan": 10, "reverb_send": 91, "delay_send": 92, "tune": 80, "decay": 81, "attack": 82, "sample_start": 83, "sample_end": 85}], "RS": [7, {"level": 7, "pan": 10, "reverb_send": 91, "delay_send": 92, "tune": 55, "decay": 56, "sample_start": 57, "sample_end": 58}], "CP": [8, {"level": 7, "pan": 10, "reverb_send": 91, "delay_send": 92, "tune": 58, "decay": 59, "attack": 60, "sample_start": 61, "sample_end": 62}], "SP1": [9, {"level": 7, "pan": 10, "reverb_send": 91, "delay_send": 92, "tune": 102, "attack": 103, "decay": 104, "sample_start": 105, "sample_end": 106}], "SP2": [10, {"level": 7, "pan": 10, "reverb_send": 91, "delay_send": 92, "tune": 106, "attack": 107, "decay": 108, "sample_start": 109, "sample_end": 110}], "MULTI": [11, {"level": 7, "pan": 10, "reverb_send": 91, "delay_send": 92, "vpm_noise": 108, "vpm_index_modulation": 109, "vpm_note": 110, "vpm_index": 111, "vpm_ratio": 112, "vpm_envelope_type": 113, "vpm_attack": 114, "vpm_release": 115, "noise_color": 116, "noise_attack": 117, "noise_release": 118, "noise_peak": 119, "user1": 16, "user2": 17, "user3": 18, "user4": 19, "user5": 20, "user6": 21, "user7": 22, "user8": 23, "user9": 24, "user10": 25, "user11": 26, "user12": 27, "user13": 28, "user14": 29, "user15": 30, "user16": 31}], "FX": [12, {"master_volume": 7, "delay1": 12, "delay2": 13, "delay3": 14, "delay4": 15, "delay5": 16, "delay6": 17, "delay7": 18, "delay8": 19, "delay9": 20, "delay10": 21, "delay11": 22, "delay12": 23, "delay13": 24, "delay14": 25, "delay15": 26, "delay16": 27, "delay_return": 44, "delay_reverb_send": 45, "delay_level": 92, "reverb1": 85, "reverb2": 86, "reverb3": 87, "reverb4": 89, "reverb5": 90, "reverb6": 102, "reverb7": 103, "reverb8": 104, "reverb9": 105, "reverb10": 106, "reverb11": 107, "reverb12": 108, "reverb13": 109, "reverb14": 110, "reverb15": 111, "reverb16": 112, "reverb_return": 83, "reverb_level": 91, "master1": 46, "master2": 47, "master3": 48, "master4": 49, "master5": 50, "master6": 51, "master7": 52, "master8": 53, "master9": 54, "master10": 55, "master11": 56, "master12": 57, "master13": 58, "master14": 59, "master15": 60, "master16": 61}]};
+const NOTE = {"BD": 36, "SD": 40, "CH": 42, "OH": 46, "LT": 45, "RS": 37, "CP": 39, "SP1": 52, "SP2": 53}, PLAYS = { kick: "BD", snare: "SD", "snare 2": "CP", hat: "CH", "open hat": "OH", layer: "LT", rim: "RS" };
+const drum = { on: false, tr: false, port: null, ready: null };   // tr: the TR-6S is playing, not the drumlogue
+const machine = () => (drum.tr ? "TR-6S" : "drumlogue");
+const clock = () => (drum.on ? performance.now() / 1000 : ctx.currentTime);   // the drumlogue is timed by the computer's own clock
+const heardLate = () => (drum.on ? 0.007 : ctx?.outputLatency || 0);
+const send = (bytes, at) => { try { at === undefined ? drum.port.send(bytes) : drum.port.send(bytes, at * 1000); } catch { lost(); } };
+const turn = (part, knob, value) => send([0xaf + PARTS[part][0], PARTS[part][1][knob], value]);
+const quiet = () => { if (drum.tr) { for (const note of Object.values(TR.note)) send([0x89, note, 0]); return; } for (let c = 0; c < 11; c++) { send([0xb0 + c, 120, 0]); send([0xb0 + c, 123, 0]); } };
+// A beat that was set up from its DNA says which parts play each drum, and how loud each part is at velocity 30, 80 and 127.
+const TOP = 118, IN_PLACE = { "snare 2": "snare", "open hat": "hat", hat: "open hat" };
+const loudness = ([soft, mid, hard], v) => v < 30 ? soft + 40 * Math.log10(v / 30) : v <= 80 ? soft + (mid - soft) * (v - 30) / 50 : mid + (hard - mid) * (v - 80) / 47;
+function velocityFor(curve, dB) {   // the velocity that is this many dB from a loud hit, on this part of this kit
+  const want = loudness(curve, TOP) + dB;
+  let low = 1, high = 127;
+  while (low < high) { const v = (low + high) >> 1; if (loudness(curve, v) < want) low = v + 1; else high = v; }
+  return low;
+}
+const strikes = (plan, lane) => plan.plays[lane] ?? plan.plays[IN_PLACE[lane]] ?? (lane === "layer" ? [] : [[PLAYS[lane], 0]]);
+// How long a hit is: the knob goes first, then the hit. The kick's knob was measured on the real one. A sample's is an estimate.
+const KICK_KNOB = [0, 32, 47, 64, 96, 127], KICK_MS = [39, 63, 99, 177, 300, 453].map(Math.log2);
+const between = (x, xs, ys) => { if (x <= xs[0]) return ys[0]; for (let i = 1; i < xs.length; i++) if (x <= xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]); return ys.at(-1); };
+function lengthKnob(part, base, long) {
+  const by = Math.log2(long ?? 1) * shape;
+  if (Math.abs(by) < 0.15) return base;
+  return Math.round(part === "BD" ? between(between(base, KICK_KNOB, KICK_MS) + by, KICK_MS, KICK_KNOB) : Math.max(4, Math.min(127, base + 30 * by)));
+}
+function strikePlan(plan, hit, t) {
+  const dB = 40 * Math.log10(hit.level / TOP), length = Math.min(0.05, stepTime() * 0.4);
+  for (const [part, under] of strikes(plan, hit.lane)) {
+    const c = PARTS[part][0] - 1, base = plan.decays[part];
+    if (base !== undefined && (hit.lane === "kick" || hit.group === "hats")) { const to = lengthKnob(part, base, hit.long); if (to !== drum.decays[part]) { drum.decays[part] = to; send([0xb0 | c, PARTS[part][1].decay, to], t - 0.003); } }
+    send([0x90 | c, NOTE[part], velocityFor(plan.loud[part] ?? [-40, -32, -28], dB + under)], t);
+    send([0x80 | c, NOTE[part], 0], t + length);
+  }
+}
+
+// ---- The TR-6S, over USB. Each beat's sounds go on kit 86, which is blank, and on no other. Nothing is saved on it: switched off, it is as it was.
+// The messages for reading a kit and setting one thing in it are as worked out by https://github.com/LeaveTheCapital/tr6s-studio (MIT), and proven on the real one.
+const TR = { note: { BD: 36, SD: 38, LT: 43, HC: 39, CH: 42, OH: 46 }, level: { BD: 24, SD: 29, LT: 48, HC: 60, CH: 63, OH: 82 }, tune: { BD: 20, SD: 25, LT: 46, HC: 58, CH: 61, OH: 80 }, decay: { BD: 23, SD: 28, LT: 47, HC: 59, CH: 62, OH: 81 },
+  parts: ["BD", "SD", "LT", "HC", "CH", "OH"], plays: { kick: "BD", snare: "SD", "snare 2": "SD", hat: "CH", "open hat": "OH" }, kit: 85, bytes: 1312, first: 388, each: 52, start: 28, lead: 0.03 };
+const roland = body => { let sum = 0; for (const b of body) sum += b; return [0xf0, 0x41, 0x10, 0, 0, 0, 0x6d, 0x12, ...body, 127 & (128 - (127 & sum)), 0xf7]; };
+// The kick always has the record's pitch.
+const tuneOf = (plan, part) => part === "BD" && plan.kick ? plan.kick.tune : plan.tune?.[part] ?? 64;
+// Every drum has the Roland sound that is nearest the record: `closest` in the file holds what that changes, on the same parts.
+const CHANGES = ["sounds", "names", "starts", "levels", "tune", "decay", "loud"];
+function wearing(plan) {
+  if (!plan?.closest) return plan;
+  const out = { ...plan };
+  for (const kind of CHANGES) { out[kind] = { ...plan[kind] }; for (const c of Object.values(plan.closest)) Object.assign(out[kind], c[kind]); }
+  return out;
+}
+// What has to be sent to make kit 86 this beat's: only what differs from what is on it
+function trChanges(plan, on, parts = Object.keys(plan.sounds)) {
+  const out = [];
+  for (const part of parts) {
+    const row = 0x10 + TR.parts.indexOf(part), sound = plan.sounds[part], had = on[part] ?? {};
+    if (had.sound !== sound) out.push(roland([0x10, TR.kit, row, 0, sound >> 12 & 15, sound >> 8 & 15, sound >> 4 & 15, sound & 15]));
+    for (let i = 0; i < 24; i++) { const v = plan.starts?.[part]?.[i] ?? 0; if ((had.start?.[i] ?? -1) !== v) out.push(roland([0x10, TR.kit, row, 0x35 + 2 * i, v >> 4, v & 15])); }
+    on[part] = { sound, start: Array.from({ length: 24 }, (_, i) => plan.starts?.[part]?.[i] ?? 0) };
+    if (had.sound !== sound) out.push([0xb9, TR.level[part], plan.levels[part] + 10]);   // a new sound comes in full up (measured). Two steps, so the second is always a change
+    out.push([0xb9, TR.level[part], plan.levels[part]], [0xb9, TR.tune[part], tuneOf(plan, part)], [0xb9, TR.decay[part], plan.decay?.[part] ?? 64]);
+  }
+  return out;
+}
+// The kit that is on it, read back. Only reads. null if it doesn't answer.
+function trRead() {
+  return new Promise(done => {
+    const got = []; let timer;
+    const end = kit => { clearTimeout(timer); if (drum.input) drum.input.onmidimessage = null; done(kit); };
+    drum.input.onmidimessage = ({ data: m }) => {
+      if (m.length < 14 || m[0] !== 0xf0 || m[1] !== 0x41 || m[6] !== 0x6d || m[7] !== 0x12 || m[8] !== 0x50 || m[10] !== 1 || m[11] > 10) return;
+      for (let i = 12; i < m.length - 2; i += 8) for (let j = 1; j < 8 && i + j < m.length - 2; j++) got.push(m[i + j] | (m[i] >> j - 1 & 1) << 7);
+      if (got.length >= TR.bytes) end(got);
+    };
+    timer = setTimeout(() => end(null), 2500);
+    send(roland([0x50, 0, 0, 0x51, 0, 0, 0, TR.kit, 0, 0, 0, 1]));
+  });
+}
+const trOn = kit => Object.fromEntries(TR.parts.map((part, i) => { const at = TR.first + i * TR.each; return [part, { sound: kit[at] + 256 * kit[at + 1], start: kit.slice(at + TR.start, at + TR.start + 24) }]; }));
+function trOutfit() { const state = player.now, number = player.set.beats[state.pick ?? state.hats.beat].number; return { number, plan: wearing(player.file.beats[number]?.tr6s ?? null) }; }
+// On the beat: sent just before it, so the last hits of the old beat still have their own sounds
+function trRedress(at) {
+  const o = trOutfit();
+  if (o.number === drum.id || !o.plan) return;
+  drum.id = o.number; drum.plan = o.plan; drum.due = at - TR.lead;
+  for (const bytes of trChanges(o.plan, drum.has)) send(bytes, at - TR.lead);
+}
+async function trSetUp() {
+  const o = trOutfit(); drum.id = null; drum.plan = null; drum.fault = "";
+  quiet();
+  if (!o.plan) { drum.fault = "These beats have no TR-6S sounds. Open four-beats.json"; return; }
+  send([0xc9, TR.kit]); await new Promise(go => setTimeout(go, 1000));   // the kit, and a second for it to load
+  const before = await trRead();
+  if (!before) { drum.fault = "The TR-6S didn't answer. Press STOP on it, then TR-6S here again"; return; }
+  if (String.fromCharCode(...before.slice(0, 4)) !== "----") { drum.fault = "Kit 86 on the TR-6S isn't blank, so I've left it alone"; return; }
+  for (let go = 0; go < 3; go++) {
+    drum.has = trOn(go ? await trRead() ?? before : before);
+    for (const bytes of trChanges(o.plan, drum.has)) send(bytes);
+    await new Promise(wait => setTimeout(wait, 250));
+    const now = await trRead(), is = now && trOn(now);
+    if (is && Object.entries(o.plan.sounds).every(([part, sound]) => is[part].sound === sound)) { drum.id = o.number; drum.plan = o.plan; return; }
+  }
+  drum.fault = "The TR-6S didn't take the sounds. Check UTILITY, MIDI, Rx EditData is ON";
+}
+function trStrike(hit, t) {
+  const plan = drum.plan, dB = 40 * Math.log10(hit.level / TOP), length = Math.min(0.04, stepTime() * 0.4);
+  const on = plan ? plan.plays[hit.lane] ?? plan.plays[IN_PLACE[hit.lane]] ?? [] : TR.plays[hit.lane] ? [[TR.plays[hit.lane], 0]] : [];
+  for (const [part, under] of on) {
+    send([0x99, TR.note[part], velocityFor(plan?.loud[part] ?? [-40, -32, -28], dB + under)], t);
+    send([0x89, TR.note[part], 0], t + length);
+  }
+}
+function strikeDrum(hit, t) {
+  if (drum.tr) return trStrike(hit, t);
+  if (drum.plan) return strikePlan(drum.plan, hit, t);
+  if (hit.lane === "hat" && hit.decay !== undefined && hit.decay !== drum.decay) { drum.decay = hit.decay; send([0xaf + PARTS.CH[0], PARTS.CH[1].decay, hit.decay], t - 0.003); }   // the knob first, then the hit
+  if (hit.lane === "layer" && drum.dna) return;   // the tuned drum under the snare was made by hand for one kit. It isn't DNA
+  const part = PLAYS[hit.lane], channel = PARTS[part][0] - 1, length = Math.min(0.05, stepTime() * 0.4);   // let go before the next can come
+  send([0x90 | channel, NOTE[part], Math.max(1, Math.min(127, Math.round(hit.level)))], t);
+  send([0x80 | channel, NOTE[part], 0], t + length);
+}
+// What the drumlogue should be set to for the beat that is playing. With sound DNA in the file it is worked out from that. Without, a
+// set's own sound is used, or else the kit that is already on it is left alone.
+const usualOf = beat => Object.fromEntries(Object.entries({ BD: "kick", SD: "snare", CH: "hat", OH: "open hat", RS: "rim" }).map(([part, lane]) => { const all = (beat.clean[lane] ?? []).map(h => h[2]); return [part, all.length ? middle(all) : undefined]; }));
+function outfit() {
+  const state = player.now, number = player.set.beats[state.pick ?? state.hats.beat].number, beat = player.file.beats[number];
+  if (beat.setups?.length) {
+    const near = beat.setups.map(s => s.kit), plan = beat.setups[0];
+    plan.decays ??= Object.fromEntries(plan.knobs.filter(k => k[1] === "decay").map(([part, , v]) => [part, v]));
+    return { kit: plan.kit, knobs: plan.knobs, plan, number, near, dna: true };
+  }
+  if (beat.dna) { const near = beat.near ??= nearestKits(beat.dna, usualOf(beat)), name = near[0]; return { ...dress(name, beat.dna, usualOf(beat)), number, near, dna: true }; }
+  return player.sound ? { kit: player.sound.kit, sound: player.sound, number } : { number };
+}
+const knobsOf = o => o.dna ? [["FX", "master_volume", 104], ...o.knobs, ...(o.plan ? [] : [["CH", "decay", o.decay]])]
+  : [...Object.entries(o.sound?.knobs ?? {}).flatMap(([part, knobs]) => Object.entries(knobs).filter(([k]) => PARTS[part]?.[1][k] !== undefined).map(([k, v]) => [part, k, v])), ...(o.sound?.master === undefined ? [] : [["FX", "master_volume", o.sound.master]])];
+const program = kit => (kit.charCodeAt(0) - 65) * 16 + Number(kit.slice(1)) - 1;
+const idOf = o => `${o.number} ${o.kit ?? "-"}`;
+// The kit changes 20 ms before the beat it is for, then its knobs. Measured on the real one: no hit is lost.
+function redress(at) {
+  if (drum.tr) return trRedress(at);
+  const o = outfit();
+  if (!drum.on || idOf(o) === drum.id || !o.kit) return;
+  drum.id = idOf(o); drum.dna = !!o.dna; drum.base = o.decay ?? o.sound?.knobs?.CH?.decay ?? KIT_DECAY[o.kit] ?? 64;
+  send([0xc0, program(o.kit)], at - 0.02);
+  drum.plan = o.plan ?? null; drum.decays = { ...o.plan?.decays };
+  for (const [part, knob, value] of knobsOf(o)) send([0xaf + PARTS[part][0], PARTS[part][1][knob], value], at - 0.01);
+  drum.decay = drum.base;
+}
+function setUp() {
+  if (drum.tr) return (drum.ready = trSetUp());
+  const o = outfit(); drum.id = idOf(o); drum.dna = !!o.dna; drum.base = o.decay ?? o.sound?.knobs?.CH?.decay ?? KIT_DECAY[o.kit] ?? 64;
+  drum.plan = o.plan ?? null; drum.decays = { ...o.plan?.decays };
+  quiet(); if (o.kit) send([0xc0, program(o.kit)]); drum.decay = drum.base;
+  drum.ready = new Promise(done => setTimeout(() => { for (const k of knobsOf(o)) turn(...k); setTimeout(done, 60); }, 1000));
+  return drum.ready;
+}
+function lost() { if (!drum.on) return; drum.on = false; drum.port = null; if (playing) stop(); note(`The ${machine()} has gone. Check it's on and the USB is in`); }
+async function useDrum(on, tr = false) {
+  if (playing) stop();
+  if (drum.on) quiet();
+  drum.on = false; drum.tr = tr && on;
+  if (!on) return draw();
+  if (!navigator.requestMIDIAccess) return note("This browser can't do it. Open the saved file in Chrome");
+  let access;
+  try { access = await navigator.requestMIDIAccess({ sysex: tr }); } catch { return note("USB is blocked here. Open the saved file in Chrome, and say Allow"); }
+  const mine = p => p.state === "connected" && (tr ? /TR-?6S/i.test(p.name) && !/CTRL/i.test(p.name) : /drumlogue/i.test(p.name) && !/clock/i.test(p.name));
+  const ours = [...access.outputs.values()].filter(mine), port = ours.find(o => /sound/i.test(o.name)) ?? ours[0], input = [...access.inputs.values()].find(mine);
+  if (!port || (tr && !input)) { drum.on = false; return note(`I can't see the ${machine()}. Is it on, with the USB in?`); }
+  drum.port = port; drum.input = input; drum.on = true; drum.fault = "";
+  access.onstatechange = e => { if (e.port.id === port.id && e.port.state === "disconnected") lost(); };
+  note(`Setting up the ${machine()}`); await setUp();
+  if (drum.fault) { const why = drum.fault; drum.on = false; drum.tr = false; return note(why, 8000); }
+  note(readyWords());
+}
+const readyWords = () => { if (drum.tr) return `Kit 86 is set up for beat ${drum.id}. Press play`; const o = outfit(); return o.dna ? `Kit ${o.kit}, set up from beat ${o.number}` : o.kit ? `Kit ${o.kit} is ready. Press play` : "Ready, with the kit that is on it now"; };
+addEventListener("pagehide", () => { if (drum.on) quiet(); });
+
+// How long the closed hat rings on each step, from the record. usual is that beat's middle one, and is given the kit's own decay.
+// Hat shape: 0 all the same, 1 like the record, more than that overdone. A step that is always under a kick or snare can't be measured: it keeps the usual.
+const KIT_DECAY = { D13: 57 };
+let shape = 1;
+const stretch = (number, step) => { const own = player.lengths[number], ms = own?.steps[step + 1]; return ms ? Math.log2(ms / own.usual) * shape : 0; };   // in doublings
+
+const decayOf = (number, step) => Math.max(4, Math.min(127, Math.round((drum.base ?? 64) + 30 * stretch(number, step))));
+
+// ---- Time. Hits go out just before they sound, so a press can still change the bar that is playing
+let playing = false, timer, barAt = 0, planned = [], queue = [], sentTo = 0;
+const AHEAD = 0.045, stepTime = () => 60 / bpm / 4;
+const enqueue = (e, from) => { for (const g of GROUPS) for (const hit of e.bar.rows[g].hits) if (hit.at >= from) queue.push({ hit, e, t: e.at + hit.at * e.step }); queue.sort((a, b) => a.t - b.t); };
+function tick() {
+  advance();
+  const ahead = clock() + AHEAD;
+  while (!player.over && barAt < ahead + 0.1) { const bar = player.take(); if (!bar) break; const e = { bar, at: barAt, step: stepTime() }; planned.push(e); enqueue(e, -1); barAt += 16 * e.step; }
+  while (queue.length && queue[0].t < ahead) { if (player.coming && queue[0].e.bar.n >= player.coming.n) handOver(); const { hit, e, t } = queue.shift(); if (!hushed(e.bar, hit.group, hit)) {
+    const from = hit.lane === "hat" ? player.set.beats[e.bar.rows.hats.beat].number : 0;
+    (drum.on ? strikeDrum : strike)({ ...hit, ...(hit.long && !drum.on ? { long: hit.long ** shape } : {}), ...(from && player.lengths[from] ? { decay: decayOf(from, hit.step), long: 2 ** stretch(from, hit.step) } : {}), level: player.loud(hit, e.bar.rows[hit.group].top) }, Math.max(clock(), t)); } }
+  const next = player.coming && planned.find(e => e.bar.n === player.coming.n);
+  if (next && next.at < ahead) handOver();
+  sentTo = ahead;
+  if (player.over && clock() - heardLate() >= barAt) { stop(); player.now = player.track(0); if (drum.on) redress(clock() + 0.15); note("That was the last beat", 6000); }
+}
+// The next beat of the set: its sounds go out just before its first hit, once the last hits of the old one have gone.
+function handOver() { const e = planned.find(p => p.bar.n === player.coming.n); player.handOver(); if (drum.on && e) redress(e.at); }
+// Where a change can come in: the next step that is a multiple of grid. { e, k }, or nothing if that is the next bar, not made up yet.
+function nextPlace(grid) {
+  for (const e of [now, ...planned]) if (e) { const k = Math.max(0, Math.ceil((sentTo - e.at) / e.step / grid - 0.01) * grid); if (k < 16) return { e, k }; }
+}
+// What is playing is made up again from there on, and so is any bar after it.
+function change(grid = 1) {
+  const here = playing && nextPlace(grid);
+  player.arrive(here ? here.e.bar.n : playing ? player.bar : 0);
+  if (here) for (const e of [now, ...planned]) {
+    if (!e || e.at < here.e.at) continue;
+    const from = (e === here.e ? here.k : 0) - 0.5;
+    queue = queue.filter(q => q.e !== e || q.hit.at < from);
+    e.bar = player.barAt(e.bar.n, e.bar.hand); enqueue(e, from);
+  }
+  if (drum.on) redress(here ? here.e.at + here.k * here.e.step : playing ? barAt : clock() + 0.03);
+  peek = null; draw();
+}
+// A worker keeps the time, as a page's own timers nearly stop when its window is hidden.
+const beatKeeper = (() => { try { const w = new Worker(URL.createObjectURL(new Blob(["let t;onmessage=e=>{clearInterval(t);if(e.data)t=setInterval(()=>postMessage(0),10)}"]))); w.onmessage = () => { if (playing) tick(); }; return w; } catch { return null; } })();
+// The bar being heard moves on.
+function advance() {
+  const t = clock() - heardLate(); let moved = false;
+  while (planned.length && t >= planned[0].at) { now = planned.shift(); player.here = now.bar.n; peek = null; moved = true; }
+  return moved;
+}
+let drawn = null;
+async function start() {
+  await (drum.on ? drum.ready : wake());
+  if (playing) return;
+  player.start(); planned = []; queue = []; now = null; peek = null; barAt = clock() + 0.15; playing = true;
+  tick(); timer = setInterval(tick, 25); beatKeeper?.postMessage(1); draw();
+}
+function stop() {
+  playing = false; clearInterval(timer); beatKeeper?.postMessage(0); planned = []; queue = []; now = null; player.start(); player.origin = 0; player.left = {};
+  if (drum.on) { try { drum.port?.clear?.(); } catch {} setTimeout(() => { if (drum.on && !playing) quiet(); }, 90); return draw(); }
+  const old = out, to = ctx.createGain(); old.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
+  to.gain.value = 0.8; to.connect(squash); out = to; setTimeout(() => old.disconnect(), 400);
+  draw();
+}
+// The Roll pad: it starts on the next step and runs to the end of the bar. With less than two steps left, the next bar ends with one.
+function rollNow() {
+  if (!playing) return note("Press play first");
+  const here = nextPlace(1);
+  if (!here || here.k > 14) player.handNext = 12;
+  else if (here.e.bar.hand === null) { here.e.bar.hand = here.k; return change(); }
+  draw();
+}
+
+// Another length, chosen while the breakdown plays. The bar being heard can still become its last, with the roll, until two steps from its end.
+function relast() {
+  const here = nextPlace(1), n = here ? here.e.bar.n : player.bar;
+  if (here && here.e.bar.hand !== null) return;   // already on its way back
+  player.relast(here && here.k > 14 ? n + 2 : n + 1);
+}
+
+// Breakdown, and then the way back: a roll to the end of the bar, and everything lands on the 1.
+function breakNow() {
+  if (!playing) return note("Press play first");
+  const back = player.resting(), here = nextPlace(back ? 1 : 4), n = here ? here.e.bar.n : player.bar;
+  if (!back) player.breakdown(n, here?.k ?? 0);
+  else if (here && here.k <= 14) { player.land(n + 1); here.e.bar.hand = here.k; }
+  else player.land(here ? n + 2 : n + 1);
+  change(back ? 1 : 4);
+}
+
+// ---- The window
+const canvas = $("window"), pen = canvas.getContext("2d");
+let size = 0;
+const sizer = new ResizeObserver(() => { const d = Math.min(2, devicePixelRatio || 1); size = canvas.clientWidth; canvas.width = canvas.height = Math.round(size * d); pen.setTransform(canvas.width / size, 0, 0, canvas.height / size, 0, 0); paint(); });
+const RING = { kick: 0.2, snare: 0.29, hats: 0.375 }, OUTER = 0.455, TAU = Math.PI * 2;
+const angle = step => step / 16 * TAU - TAU / 4;
+const font = (px, bold) => `${bold ? 700 : 500} ${px}px "Barlow Semi Condensed","Arial Narrow",Arial,sans-serif`;
+const shownBar = () => peek !== null && !(playing && !now) ? player.barOf(player.now, peek) : !now ? player.barOf(player.now, 0) : now.bar.state === player.now ? now.bar : player.barOf(player.now, now.bar.n + 1);   // pressed in the last beat: the next bar, at once
+const hushed = (bar, g, hit) => (player.out[g] && !(hit.roll && bar.byHand)) || (!hit.roll && !!player.mute[hit.lane] && player.extras[bar.rows[g].beat]?.includes(hit.lane));   // out, and so not heard. A roll by hand always is
+const strength = (hit, top) => player.loud(hit, top) / 127;
+// The whole track in little: how much each drum does in each bar, 0 to 1. Worked out once for each beat.
+const maps = new Map();
+function mapOf(state) {
+  const track = player.tracks[state.pick];
+  if (!maps.has(track)) { const top = Object.fromEntries(GROUPS.map(g => [g, Math.max(1, ...track.bars.map(b => b[g].length))])); maps.set(track, track.bars.map(b => Object.fromEntries(GROUPS.map(g => [g, b[g].length / top[g]])))); }
+  return maps.get(track);
+}
+function segments() {   // what each bar of the phrase does
+  const state = player.now;
+  if (state.track) return [];
+  return Array.from({ length: 16 }, (_, p) => { const b = now?.bar.place === p && now.bar.state === state ? now.bar : player.barOf(state, p); return { kick: b.rows.kick.version, hats: b.rows.hats.version, roll: b.roll }; });
+}
+let parts16 = [], still = null;
+function paint() {
+  if (!size || !player) return;
+  const t = playing ? clock() - heardLate() : 0;
+  const step = now ? (t - now.at) / now.step : -1, here = peek === null || now?.bar.place === peek;
+  pen.clearRect(0, 0, size, size);
+  const lit = at => { const d = step - at; return here && step >= 0 && d >= 0 && d < 3 ? 1 - d / 3 : 0; };
+  (view === "circle" ? paintCircle : paintRows)(still, step, here, lit);
+}
+const under = bar => bar.down ? (bar.down.left === 1 ? "bar to the drop" : "bars to the drop") : bar.state.held && !bar.state.seed ? `bars ${bar.state.held[0] + 1} and ${bar.state.held[1] + 1}` : bar.track !== null ? `bar ${bar.track + 1} of ${player.barsOf(bar.state)}` : bar.seed ? `version ${bar.seed}` : "main pattern";
+function paintCircle(bar, step, here, lit) {
+  const c = size / 2, s = size;
+  if (bar.track !== null) {
+    const map = mapOf(bar.state), each = TAU / map.length, gap = Math.min(0.006, each * 0.15);
+    map.forEach((m, n) => GROUPS.forEach((g, i) => { if (!m[g]) return; pen.globalAlpha = (0.35 + 0.65 * m[g]) * (player.out[g] ? 0.3 : 1); pen.strokeStyle = COLOUR[g]; pen.lineWidth = s * 0.014; pen.beginPath(); pen.arc(c, c, s * (0.437 + i * 0.0175), n * each - TAU / 4 + gap, (n + 1) * each - TAU / 4 - gap); pen.stroke(); }));
+    pen.globalAlpha = 1; const a = (bar.track + Math.max(0, Math.min(1, step / 16))) * each - TAU / 4;
+    pen.strokeStyle = "#fff"; pen.lineWidth = 4; pen.beginPath(); pen.moveTo(c + Math.cos(a) * s * 0.422, c + Math.sin(a) * s * 0.422); pen.lineTo(c + Math.cos(a) * s * 0.49, c + Math.sin(a) * s * 0.49); pen.stroke();
+  }
+  if (bar.down) { const { left, length } = bar.down, each = TAU / length, gap = each * 0.1; pen.lineWidth = s * 0.05; for (let i = 0; i < length; i++) { const on = i >= length - left; pen.strokeStyle = on ? (i === length - 1 ? COLOUR.snare : "#f2e8cc") : "#1b2720"; pen.beginPath(); pen.arc(c, c, s * 0.455, i * each - TAU / 4 + gap, (i + 1) * each - TAU / 4 - gap); pen.stroke(); } }
+  else parts16.forEach((part, p) => {
+    const a = p / 16 * TAU - TAU / 4 + 0.02, b = (p + 1) / 16 * TAU - TAU / 4 - 0.02;
+    const on = p === bar.place;
+    pen.lineWidth = s * 0.035; pen.strokeStyle = on ? "#f2e8cc" : "#26362c"; pen.beginPath(); pen.arc(c, c, s * OUTER, a, b); pen.stroke();
+    if (part.roll) { const from = part.roll[0] / 16; pen.lineWidth = s * 0.035; pen.strokeStyle = COLOUR.snare; pen.beginPath(); pen.arc(c, c, s * OUTER, a + (b - a) * from, b); pen.stroke(); }
+    const m = (a + b) / 2;
+    [["kick", -0.03], ["hats", 0.0]].forEach(([g, off], i) => { if (part[g]) { pen.fillStyle = COLOUR[g]; pen.beginPath(); pen.arc(c + Math.cos(m + (i - 0.5) * 0.11) * s * 0.424, c + Math.sin(m + (i - 0.5) * 0.11) * s * 0.424, s * (part[g] === 2 ? 0.0095 : 0.007), 0, TAU); pen.fill(); } });
+  });
+  for (let i = 0; i < 16; i += 4) { const a = angle(i); pen.strokeStyle = "#33463a"; pen.lineWidth = 1; pen.beginPath(); pen.moveTo(c + Math.cos(a) * s * 0.155, c + Math.sin(a) * s * 0.155); pen.lineTo(c + Math.cos(a) * s * 0.4, c + Math.sin(a) * s * 0.4); pen.stroke(); }
+  for (const g of GROUPS) {
+    const row = bar.rows[g], r = s * RING[g];
+    pen.strokeStyle = "#22302a"; pen.lineWidth = 1.5; pen.beginPath(); pen.arc(c, c, r, 0, TAU); pen.stroke();
+    for (const h of row.hits) {
+      const a = angle(h.at), v = strength(h, row.top), f = hushed(bar, g, h) ? 0 : lit(h.at), x = c + Math.cos(a) * r, y = c + Math.sin(a) * r;
+      pen.globalAlpha = hushed(bar, g, h) ? 0.22 : 1; pen.fillStyle = COLOUR[g];
+      if (f) { pen.globalAlpha = f * 0.35; pen.beginPath(); pen.arc(x, y, s * (0.02 + 0.045 * v), 0, TAU); pen.fill(); pen.globalAlpha = 1; }
+      pen.beginPath(); pen.arc(x, y, s * (h.roll && h.at % 1 ? 0.5 : 1) * (0.006 + 0.019 * v) * (1 + f * 0.35), 0, TAU); pen.fill();
+      if (player.extras[row.beat]?.includes(h.lane) || h.lane === "layer") { pen.fillStyle = "#040608"; pen.beginPath(); pen.arc(x, y, s * 0.007, 0, TAU); pen.fill(); }
+      pen.globalAlpha = 1;
+    }
+  }
+  if (step >= 0 && here) { const a = angle(step); pen.strokeStyle = "#fff"; pen.lineWidth = 2.5; pen.beginPath(); pen.moveTo(c + Math.cos(a) * s * 0.155, c + Math.sin(a) * s * 0.155); pen.lineTo(c + Math.cos(a) * s * 0.43, c + Math.sin(a) * s * 0.43); pen.stroke(); }
+  pen.textAlign = "center"; pen.textBaseline = "middle"; pen.fillStyle = "#cfc3a0"; pen.font = font(s * 0.034); pen.fillText(bar.down ? "Breakdown" : numbers(bar.state).length > 1 ? "Beats" : "Beat", c, c - s * (bar.down ? 0.085 : 0.068));
+  pen.fillStyle = "#f2e8cc"; pen.font = font(s * (bar.down ? 0.15 : 0.094), true); pen.fillText(bar.down ? bar.down.left : numbers(bar.state).join("+"), c, c);
+  pen.fillStyle = "#cfc3a0"; pen.font = font(s * 0.034); pen.fillText(under(bar), c, c + s * (bar.down ? 0.088 : 0.068));
+}
+function paintRows(bar, step, here, lit) {
+  const s = size, x0 = s * 0.03, w = s * 0.94, cell = w / 16, tops = { kick: 0.16, snare: 0.385, hats: 0.61 }, h = s * 0.17;
+  pen.textBaseline = "middle"; pen.textAlign = "left"; pen.fillStyle = "#f2e8cc"; pen.font = font(s * 0.06, true); pen.fillText(bar.down ? `Breakdown ${bar.down.left}` : `Beat ${numbers(bar.state).join("+")}`, x0, s * 0.045); pen.fillStyle = "#cfc3a0"; pen.font = font(s * 0.034); pen.fillText(under(bar), x0, s * 0.095);
+  for (const g of GROUPS) {
+    const row = bar.rows[g], y = s * tops[g];
+    pen.fillStyle = COLOUR[g]; pen.font = font(s * 0.034, true); pen.fillText(NAMES[g], x0, y - s * 0.02);
+    for (let i = 0; i < 16; i++) { pen.fillStyle = here && Math.floor(step) === i ? "#3c5346" : i % 4 ? "#131c17" : "#1f2c25"; pen.fillRect(x0 + i * cell + 1, y, cell - 2, h); }
+    for (const hit of row.hits) {
+      const v = strength(hit, row.top), high = Math.max(4, h * v), wide = cell * (hit.roll && bar.roll?.includes(Math.floor(hit.at) + 0.5) ? 0.38 : 0.72);
+      pen.globalAlpha = hushed(bar, g, hit) ? 0.22 : 1; pen.fillStyle = lit(hit.at) > 0.5 && !(hushed(bar, g, hit)) ? "#fff" : COLOUR[g]; pen.fillRect(x0 + hit.at * cell + cell * 0.12, y + h - high, wide, high); pen.globalAlpha = 1;
+    }
+  }
+  const y = s * 0.86; pen.fillStyle = "#cfc3a0"; pen.font = font(s * 0.034); pen.fillText(bar.down ? "To the drop" : bar.track === null ? "The 16 bars" : "The whole track", x0, y - s * 0.025);
+  if (bar.track !== null) {
+    const map = mapOf(bar.state), each = w / map.length;
+    map.forEach((m, n) => GROUPS.forEach((g, i) => { if (!m[g]) return; pen.globalAlpha = (0.35 + 0.65 * m[g]) * (player.out[g] ? 0.3 : 1); pen.fillStyle = COLOUR[g]; pen.fillRect(x0 + n * each, y + i * s * 0.028, Math.max(1, each - 0.7), s * 0.024); }));
+    pen.globalAlpha = 1; pen.fillStyle = "#fff"; pen.fillRect(x0 + (bar.track + Math.max(0, Math.min(1, step / 16))) * each - 1.5, y - s * 0.008, 3, s * 0.1);
+  }
+  if (bar.down) { const { left, length } = bar.down, each = w / length; for (let i = 0; i < length; i++) { pen.fillStyle = i >= length - left ? (i === length - 1 ? COLOUR.snare : "#f2e8cc") : "#1b2720"; pen.fillRect(x0 + i * each + 1, y, each - 2, s * 0.06); } }
+  else parts16.forEach((part, p) => {
+    const x = x0 + p * cell + 1, wide = cell - 2;
+    pen.fillStyle = p === bar.place ? "#f2e8cc" : "#26362c"; pen.fillRect(x, y, wide, s * 0.05);
+    if (part.roll) { const from = part.roll[0] / 16; pen.fillStyle = COLOUR.snare; pen.fillRect(x + wide * from, y, wide * (1 - from), s * 0.05); }
+    ["kick", "hats"].forEach((g, i) => { if (part[g]) { pen.fillStyle = COLOUR[g]; pen.fillRect(x + wide * i / 2, y + s * 0.058, wide / 2 - 1, s * (part[g] === 2 ? 0.02 : 0.011)); } });
+  });
+}
+canvas.onclick = e => {   // a bar of the phrase, to look at
+  const box = canvas.getBoundingClientRect(), x = (e.clientX - box.left) / box.width, y = (e.clientY - box.top) / box.height;
+  let p = -1;
+  if (still?.down) return;
+  if (player.now.track) {   // in the whole track: go there
+    const r = Math.hypot(x - 0.5, y - 0.5), at = view === "circle" ? (r > 0.4 && r < 0.5 ? ((Math.atan2(y - 0.5, x - 0.5) + TAU / 4 + TAU) % TAU) / TAU : -1) : y > 0.82 ? (x - 0.03) / 0.94 : -1;
+    if (at >= 0 && at < 1) { player.jump(Math.floor(at * player.barsOf(player.now))); change(4); }
+    return;
+  }
+  if (view === "circle") { const r = Math.hypot(x - 0.5, y - 0.5); if (r > 0.405 && r < 0.5) p = Math.floor(((Math.atan2(y - 0.5, x - 0.5) + TAU / 4 + TAU) % TAU) / TAU * 16); }
+  else if (y > 0.82) p = Math.floor((x - 0.03) / 0.94 * 16);
+  peek = p >= 0 && p < 16 && p !== peek ? p : null; draw();
+};
+
+// ---- The pads
+// They act on the way down, not on letting go. A key or a screen reader's press comes as a click with no pointer.
+const press = (b, act) => { b.addEventListener("pointerdown", e => { if (e.button === 0) act(); }); b.addEventListener("click", e => { if (!e.detail) act(); }); };
+const drums = {};
+for (const g of GROUPS) {
+  const row = el("div", "sp-drum"), play = el("button"), words = el("small");
+  row.dataset.g = g; play.id = g; play.append(el("span", "", NAMES[g]), words);
+  press(play, () => { player.out[g] = !player.out[g]; draw(); });
+  row.append(play); $("drums").append(row); drums[g] = { play, words };
+}
+// The other sounds of the beat that is playing, each out and in on its own.
+const MORE = { "snare 2": ["Second snare", "snare"], rim: ["Rim", "snare"], "open hat": ["Open hat", "hats"] };
+let moreShown = "";
+function drawMore() {
+  const list = Object.keys(MORE).filter(lane => player.extras[still.rows[MORE[lane][1]].beat]?.includes(lane)), called = player.file.beats[player.set.beats[still.rows.snare.beat ?? still.rows.hats.beat ?? 0].number]?.names ?? {}, mark = JSON.stringify([list, player.mute, called]);
+  if (mark === moreShown) return;
+  moreShown = mark;
+  $("more").replaceChildren(...(list.length ? list.map(lane => {
+    const b = el("button", player.mute[lane] ? "" : "sp-on", called[lane] ?? MORE[lane][0]); b.id = `more-${lane.replace(" ", "-")}`; b.style.setProperty("--c", COLOUR[MORE[lane][1]]); b.append(el("small", "", player.mute[lane] ? "out" : "in")); b.setAttribute("aria-pressed", String(!player.mute[lane]));
+    press(b, () => { player.mute[lane] = !player.mute[lane]; draw(); });
+    return b;
+  }) : [el("em", "", "This beat is only kick, snare and hats")]));
+}
+press($("roll"), rollNow);
+press($("down"), breakNow);
+
+// ---- The knobs
+const words = {
+  energy: v => v < 0.05 ? "sparsest" : v < 0.47 ? "sparser" : v <= 0.53 ? "as the track" : v < 0.95 ? "busier" : "busiest",
+  shape: v => drum.tr ? "not on the TR-6S yet" : !player.long && !Object.keys(player.lengths ?? {}).length ? "not in this file" : v < 0.03 ? "all the same" : v < 0.35 ? "a little" : v <= 0.45 ? "like the record" : "overdone",
+  roll: v => ROLLS[Math.round(v * 4)].name,
+  accents: v => v < 0.03 ? "all even" : v < 0.45 ? "softer" : v <= 0.55 ? "as the track" : "stronger",
+};
+const knobs = [["energy", "Energy", 0.5], ["roll", "Roll size", 0.5], ["accents", "Accents", 0.5], ["shape", "Hit length", 0.4]].map(([key, name, usual]) => {
+  const e = el("div", "sp-knob"), head = el("b", "", name), text = el("span"); let v = usual;
+  e.id = `knob-${key}`; e.tabIndex = 0; for (const [k, x] of Object.entries({ role: "slider", "aria-label": name, "aria-valuemin": 0, "aria-valuemax": 100 })) e.setAttribute(k, x);
+  e.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M22 78A40 40 0 1 1 78 78" fill="none" stroke="#0b1510" stroke-width="7"/><path class="sp-arc" d="M22 78A40 40 0 1 1 78 78" pathLength="100" fill="none" stroke="#f5e2a3" stroke-width="7"/><circle cx="50" cy="50" r="31" fill="#0e0c0a"/><circle cx="50" cy="50" r="27" fill="#2b2621"/><path class="sp-hand" d="M50 47V25" stroke="#f2e8cc" stroke-width="6" stroke-linecap="round"/></svg>`;
+  e.prepend(head); e.append(text);
+  const set = to => {
+    v = Math.min(1, Math.max(0, to)); if (key === "shape") shape = v * 2.5; else player[key] = key === "roll" ? Math.round(v * 4) : v;
+    e.querySelector(".sp-arc").setAttribute("stroke-dasharray", `${v * 100} 200`); e.querySelector(".sp-hand").setAttribute("transform", `rotate(${v * 270 - 135} 50 50)`);
+    say(text, words[key](v)); e.setAttribute("aria-valuenow", Math.round(v * 100)); e.setAttribute("aria-valuetext", words[key](v));
+  };
+  const turned = () => (key === "accents" || key === "shape" ? draw() : change());
+  let y0, v0;
+  e.onpointerdown = p => { e.setPointerCapture(p.pointerId); y0 = p.clientY; v0 = v; };
+  e.onpointermove = p => { if (e.hasPointerCapture(p.pointerId)) { set(v0 + (y0 - p.clientY) / 180); turned(); } };
+  e.addEventListener("wheel", w => { w.preventDefault(); set(v - Math.sign(w.deltaY) * (key === "roll" ? 0.25 : 0.04)); turned(); }, { passive: false });
+  e.ondblclick = () => { set(usual); turned(); };
+  e.onkeydown = k => { const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[k.key]; if (by) { k.preventDefault(); set(v + by * (key === "roll" ? 0.25 : 0.05)); turned(); } };
+  $("knobs").append(e); return { set, again: () => set(v) };
+});
+
+// ---- Set before playing
+const choices = [];
+function choose(id, title, list, is, take, off = () => false) {
+  const box = el("div"), nav = el("nav"); nav.setAttribute("aria-label", title); box.append(el("span", "", title), nav);
+  for (const [value, name] of list) { const b = el("button", "", name); b.id = `${id}-${value}`; press(b, () => { if (b.disabled) return; take(value); change(); }); nav.append(b); choices.push(() => { b.setAttribute("aria-pressed", String(is(value))); b.disabled = off(value); }); }
+  $("set").append(box);
+}
+choose("rest", "Breakdown lasts", [[4, "4 bars"], [8, "8 bars"], [16, "16 bars"], [32, "32 bars"]], v => player.rest === v, v => { player.rest = v; if (playing && player.resting()) relast(); });
+const file = el("label", "sp-file", "Open your beats"), input = el("input"); input.type = "file"; input.id = "file"; input.accept = ".json,application/json"; file.append(input); $("set").append(file);
+
+[["track", "The whole track", true], ["loop", "A loop", false]].forEach(([id, name, on]) => { const b = el("button", "", name); b.id = `plays-${id}`; press(b, () => { player.follow(on); change(4); }); $("plays").append(b); choices.push(() => b.setAttribute("aria-pressed", String(!!player.now.track === on))); });
+// The beats in the file. Pressed while stopped, one brings its own tempo too.
+let beatPads = [];
+function makeBeats() {
+  beatPads = [...player.set.beats.keys()].map(i => {
+    const b = el("button", "", player.set.beats[i].number); b.id = `beat-${player.set.beats[i].number}`; b.setAttribute("aria-label", `Beat ${player.set.beats[i].number}`);
+    press(b, () => { player.choose(i); if (!playing) bpm = player.set.beats[i].bpm; change(4); });
+    return { b, i };
+  });
+  $("beats").replaceChildren(el("span", "", "Beat"), ...beatPads.map(x => x.b));
+}
+const numbers = state => [...new Set(GROUPS.map(g => player.set.beats[state[g].beat].number))];
+const named = state => `beat ${numbers(state).join("+")}${state.track ? ", whole" : state.held && !state.seed ? `, bars ${state.held[0] + 1}-${state.held[1] + 1}` : state.seed ? `, ${state.seed}` : ""}`;
+
+// ---- Saying what is so
+let noted = "", notedUntil = 0;
+function note(text, ms = 2400) { noted = text; notedUntil = performance.now() + ms; setTimeout(draw, ms + 50); draw(); }
+const bars = n => `${n} bar${n === 1 ? "" : "s"}`;
+function message() {
+  if (performance.now() < notedUntil) return noted;
+  if (peek !== null) return `Looking at bar ${peek + 1}`;
+  if (!playing) return "Press play. The beats go from left to right";
+  if (!now) return "Here it comes";
+  const p = now.bar.place;
+  if (player.now === still?.state && still.down) return still.down.left === 1 ? "Here it comes" : `Full beat in ${bars(still.down.left)}`;
+  if (now.bar.track !== null && !now.bar.byHand && player.handNext === null) return `Beat ${player.set.beats[now.bar.state.pick].number}, bar ${now.bar.track + 1} of ${player.barsOf(now.bar.state)}. ${player.after() === null ? "Last one" : `Then ${player.set.beats[player.after()].number}`}`;
+  if (now.bar.roll && !(player.out.snare && !now.bar.byHand)) return now.bar.byHand ? "Roll" : `Bar ${p + 1}. Roll at the end`;
+  if (player.handNext !== null) return "Roll at the end of the next bar";
+  if (!player.out.snare) for (let i = 1; i < 16; i++) if (player.rollAt((p + i) % 16) >= 0) return `Bar ${p + 1}. Roll in ${bars(i)}`;
+  return `Bar ${p + 1} of 16`;
+}
+function draw() {
+  if (!player) return;
+  parts16 = segments(); still = shownBar();
+  say($("play"), playing ? "Stop" : "Play"); say($("bpm"), String(Math.round(bpm * 10) / 10)); say($("say"), message());
+  beatPads.forEach(({ b, i }) => { b.classList.toggle("sp-on", player.now.pick === i); b.setAttribute("aria-pressed", String(player.now.pick === i)); });
+  const rest = player.resting(); $("down").classList.toggle("sp-lit", !!rest); say($("downsays"), rest ? "press to come back" : `${player.rest} bars`);
+  const rolls = (!!now?.bar.byHand && !now.bar.down) || player.handNext !== null; $("roll").classList.toggle("sp-lit", rolls); say($("rollsays"), player.handNext !== null ? "next bar" : "now");
+  for (const g of GROUPS) {
+    const d = drums[g], is = player.out[g], none = still.rows[g].beat === null;
+    d.play.classList.toggle("sp-on", !is); d.play.setAttribute("aria-pressed", String(!is));
+    say(d.words, is ? "out" : still.rows[g].resting ? "back at the drop" : none ? "none here" : "in");
+  }
+  $("by-drum").setAttribute("aria-pressed", String(drum.on && !drum.tr)); $("by-tr").setAttribute("aria-pressed", String(drum.on && drum.tr)); knobs[3].again(); $("by-computer").setAttribute("aria-pressed", String(!drum.on));
+  drawMore();
+  choices.forEach(c => c());
+  paint();
+}
+function frame() {
+  if (playing) { advance(); if (drawn !== now) { drawn = now; draw(); } else paint(); }
+  requestAnimationFrame(frame);
+}
+function use(data, from) {
+  const next = new SeedPlayer(data); next.sound = data.sound; next.file = data;
+  next.lengths = Object.fromEntries(Object.entries(data.beats).filter(([, b]) => b.length?.hat).map(([n, b]) => { const all = Object.values(b.length.hat).sort((x, y) => x - y); return [n, { steps: b.length.hat, usual: all[all.length >> 1] }]; }));
+  next.long = Object.values(data.beats).some(b => Object.values(b.clean).some(hits => hits.some(h => h[3])));
+  if (playing) stop();
+  player = next; source = from; now = null; peek = null; bpm = player.set.beats[player.now.kick.beat].bpm; makeBeats(); knobs.forEach(k => k.again());
+  say($("about"), (from ? `${player.set.beats.length} beats from ${from}, read here and sent nowhere. ` : "The beats here are made up. ") + `The computer's sounds are stand-ins for the real drums. On the TR-6S, each beat's sounds go on kit 86, which has to be blank, and nothing is saved.${from && !Object.keys(player.feel).length ? " No swing that repeats was found in these beats, so they play straight." : ""} Keys: Space play, R roll, D breakdown, 1 2 3 drums out and in.`);
+  if (drum.on) setUp().then(() => { if (drum.fault) { const why = drum.fault; drum.on = drum.tr = false; note(why, 8000); } else note(readyWords()); });
+  draw();
+}
+$("play").onclick = () => (playing ? stop() : start());
+$("by-computer").onclick = () => useDrum(false); $("by-drum").onclick = () => useDrum(true); $("by-tr").onclick = () => useDrum(true, true);
+const faster = by => { bpm = Math.min(180, Math.max(60, Math.round((bpm + by) * 10) / 10)); draw(); };
+$("slower").onclick = () => faster(-1); $("faster").onclick = () => faster(1);
+const look = v => { view = v; for (const id of ["circle", "rows"]) $(id).setAttribute("aria-pressed", String(id === v)); try { localStorage.setItem("seed-view", v); } catch {} draw(); };
+$("circle").onclick = () => look("circle"); $("rows").onclick = () => look("rows");
+input.onchange = async () => {
+  const f = input.files[0]; input.value = ""; if (!f) return;
+  try { const data = JSON.parse(await f.text()); for (const b of Object.values(data.beats ?? {})) b.bars ??= data.bars; use(data, f.name); } catch (why) { note(why instanceof SyntaxError ? "That isn't a beats file" : "I couldn't read those beats"); }
+};
+addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  const id = { " ": "play", r: "roll", d: "down", 1: "kick", 2: "snare", 3: "hats" }[e.key.toLowerCase()];
+  if (id) { e.preventDefault(); $(id).click(); }
+});
+addEventListener("keyup", e => { if (e.key === " ") e.preventDefault(); });
+const inside = $("inside"); inside ? use(JSON.parse(inside.textContent), "your file") : use(madeUpSet(), ""); look(view); sizer.observe(canvas); document.fonts?.ready.then(draw); requestAnimationFrame(frame);
+globalThis.sketch = { get player() { return player; }, get now() { return now; }, get queue() { return queue; }, time: () => clock(), step: () => (now ? (clock() - now.at) / now.step : -1), get cut() { const h = nextPlace(4); return h ? h.e.at + h.k * h.e.step : barAt; } };
+}
+</script>
+</body>
+</html>
