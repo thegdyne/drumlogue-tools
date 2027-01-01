@@ -77,7 +77,7 @@ with the drumlogue on input 5. Without one, add `--unchecked` to the end.
 | [docs/MANUAL-NOTES.md](docs/MANUAL-NOTES.md) | The manual, in short |
 | [docs/CLOCK.md](docs/CLOCK.md) | Checking the clock, and lining up another instrument |
 | [plugin/](plugin/README.md) | Drum Player: what it does and building it |
-| [units/](units/README.md) | Snap: what it does, building it and loading it |
+| [units/](units/README.md) | Snap: what it does, building it and loading it. And a check that any unit is light enough to leave on |
 
 The docs are working notes, so some are rough, and they mention the gear they were made with.
 

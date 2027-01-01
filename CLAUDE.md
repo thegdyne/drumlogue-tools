@@ -5,7 +5,7 @@ Everything for the Korg drumlogue is in this one repo, on `main`:
 | Folder | What it is |
 |---|---|
 | the top folder, `tools/`, `docs/` | The Python tool: plays and controls the drumlogue, captures and matches beats |
-| `units/` | Snap, a synth that runs on the drumlogue |
+| `units/` | Snap, a synth that runs on the drumlogue, and the library and load check every unit is made with |
 | `plugin/` | Drum Player, the plugin that plays the beats from a DAW. Build and test it from inside `plugin/` |
 
 ## This repo is public
@@ -22,8 +22,16 @@ Everything for the Korg drumlogue is in this one repo, on `main`:
 - Always leave the drumlogue silent, also after an error or Ctrl-C.
 - Never write to the drumlogue's drive, or save over a slot, without the owner's plain yes. Never touch program E01.
 
+## Units that run on the drumlogue
+- A unit must stop working when nobody is playing. It is called 750 times a second all day, and the chip gets hot.
+- Build only with `units/build.sh`. It runs the check, and gives no file without a pass. Never loosen a limit or skip the
+  check to get one through: fix the unit, with `units/lib/Rest.h`.
+- Check any unit from elsewhere with `units/check.sh` before it goes near the drumlogue.
+- Numbers about the machine live in `units/lib/machine.json` only.
+
 ## Tests
 - The tool: `~/.venvs/midi/bin/python tests/test_drumlogue.py`, and the others in `tests/`. No drumlogue needed.
+- The units' check: `units/check.sh --prove`, after changing anything in `units/lib/` or `units/check/`.
 - The plugin: see `plugin/CLAUDE.md`.
 
 ## Branches
