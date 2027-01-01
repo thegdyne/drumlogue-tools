@@ -5,6 +5,13 @@
   "message": "cc",
   "parameters": [
     {"id": "output_gain", "name": "Output Gain", "kind": "continuous", "cc": 85, "source": "assigned"},
+    {"id": "energy", "name": "Energy", "kind": "continuous", "cc": null, "source": "none"},
+    {"id": "accents", "name": "Accents", "kind": "continuous", "cc": null, "source": "none"},
+    {"id": "roll_size", "name": "Roll size", "kind": "choice", "options": ["Tiny", "Small", "Medium", "Big", "Huge"], "cc": null, "source": "none"},
+    {"id": "breakdown_bars", "name": "Breakdown lasts", "kind": "choice", "options": ["4 bars", "8 bars", "16 bars", "32 bars"], "cc": null, "source": "none"},
+    {"id": "loop", "name": "Loop", "kind": "toggle", "cc": null, "source": "none"},
+    {"id": "breakdown", "name": "Breakdown", "kind": "trigger", "cc": null, "source": "none"},
+    {"id": "roll", "name": "Roll", "kind": "trigger", "cc": null, "source": "none"},
     {"id": "beat_1", "name": "1st beat", "kind": "trigger", "cc": null, "source": "none"},
     {"id": "beat_2", "name": "2nd beat", "kind": "trigger", "cc": null, "source": "none"},
     {"id": "beat_3", "name": "3rd beat", "kind": "trigger", "cc": null, "source": "none"},

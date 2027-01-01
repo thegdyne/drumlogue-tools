@@ -44,6 +44,7 @@ struct Run
         time.beats = beat;
         player.run (time, asked, samples);
         asked.beat = -1;
+        asked.roll = asked.breakdown = false;
         int last = 0;
         for (const auto& m : player.messages())
         {
@@ -257,18 +258,96 @@ TEST_CASE ("Seed Player: where the host jumps, the track goes on from the next b
     CHECK (r.player.place().bar == 0);
 }
 
-// For tools/seed/parity.mjs: the whole set from SEED_PLAYER_BEATS, every hit, at 120. SEED_PLAYER_PRESSES is "beat:which ..."
+TEST_CASE ("Seed Player: a loop goes round two bars, and the track goes on where it was left", "[seed]")
+{
+    Run r (small());
+    r.stop (400);
+    r.play (8.5);
+    r.asked.loop = true;
+    r.play (60.0);
+    CHECK (r.player.isLoop());
+    CHECK (r.player.place().beat == 1);
+    CHECK (! r.player.place().over);
+    r.asked.loop = false;
+    r.play (64.5);
+    CHECK (! r.player.isLoop());
+    CHECK (r.player.place().beat == 1);
+    r.play (90.0);
+    CHECK (r.player.place().over);
+}
+
+TEST_CASE ("Seed Player: a breakdown has no kick, ends with a roll, and lands on the 1", "[seed]")
+{
+    Run r (small());
+    r.stop (400);
+    r.asked.loop = true;
+    r.asked.breakdownBars = 4;
+    const auto start = r.sample;
+    r.play (7.5);
+    r.asked.breakdown = true;
+    r.play (8.5);
+    CHECK (r.player.place().left == 4);
+    r.play (23.9);
+    CHECK (r.player.place().left == 1);
+    r.play (24.5);
+    CHECK (r.player.place().left == 0);
+    int kicks = 0;
+    bool lands = false;
+    for (const auto& s : r.only (on))
+    {
+        const auto at = static_cast<double> (s.at - start) / 24000.0;
+        kicks += at > 7.9 && at < 23.9 && s.first == 36;
+        lands = lands || (s.first == 36 && std::abs (at - 24.0) < 0.001);
+    }
+    CHECK (kicks == 0);
+    CHECK (lands);
+}
+
+TEST_CASE ("Seed Player: pressed after the set is over, a beat starts on the next bar line", "[seed]")
+{
+    Run r (small());
+    r.stop (400);
+    r.play (25.2);
+    REQUIRE (r.player.place().over);
+    r.asked.roll = r.asked.breakdown = true;
+    r.play (26.0);
+    CHECK (r.player.place().over);
+    r.all.clear();
+    const auto from = r.sample;
+    r.asked.beat = 0;
+    r.play (29.0);
+    CHECK (! r.player.place().over);
+    CHECK (r.player.place().beat == 0);
+    REQUIRE (! r.only (on).empty());
+    CHECK (std::abs (r.only (on)[0].at - from - 48000) < 130);
+}
+
+// For tools/seed/parity.mjs: the whole of SEED_PLAYER_BEATS at 120, every message. SEED_PLAYER_PRESSES: "step what value", one to a line,
+// each pressed a tenth of a step after that one
 TEST_CASE ("Seed Player: writes what it sends for a real file", "[.seed-file]")
 {
     auto set = beatfile::open();
     REQUIRE (set.state == Set::ready);
-    long bars = 0;
-    for (const auto& beat : set.beats)
-        bars += static_cast<long> (beat.bars.size());
     Run r (std::move (set));
     r.stop (400);
     const auto start = r.sample;
-    r.play (static_cast<double> (bars + 2) * 4.0);
+    std::ifstream presses (std::getenv ("SEED_PLAYER_PRESSES"));
+    long step = 0;
+    std::string what;
+    double value = 0.0;
+    while (presses >> step >> what >> value)
+    {
+        r.play ((static_cast<double> (step) + 0.1) / 4.0);
+        if (what == "beat") r.asked.beat = static_cast<int> (value);
+        if (what == "roll") r.asked.roll = true;
+        if (what == "breakdown") r.asked.breakdown = true;
+        if (what == "loop") r.asked.loop = value > 0.0;
+        if (what == "energy") r.asked.energy = value;
+        if (what == "accents") r.asked.accents = value;
+        if (what == "size") r.asked.rollSize = static_cast<int> (value);
+        if (what == "rest") r.asked.breakdownBars = static_cast<int> (value);
+        if (what.starts_with ("out")) r.asked.out[static_cast<std::size_t> (what[3] - '0')] = value > 0.0;
+    }
     std::ofstream out (std::getenv ("SEED_PLAYER_OUT"));
     for (const auto& s : r.all)
         out << s.at - start << ' ' << s.status << ' ' << s.first << ' ' << s.second << '\n';

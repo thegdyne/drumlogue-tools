@@ -1,10 +1,11 @@
 #pragma once
 
 #include "../../engine/HostTime.h"
-#include "BeatFile.h"
+#include "Jam.h"
 #include <span>
 
-// Plays the set in the host's time: each beat whole, then the next, and silence after the last. Every beat has its own kit.
+// Plays the set in the host's time: each beat whole, then the next, and silence after the last. Every beat has its own kit. What is
+// pressed comes in on the next step or quarter note, as on the page (sketch/, nextPlace and change).
 namespace capsule
 {
 class Player
@@ -18,29 +19,34 @@ public:
     };
     struct Asked
     {
-        int beat = -1;                          // pressed in this block: play it from its top, from the next quarter note. -1 for none
+        int beat = -1;                          // pressed in this block: play it from its top. -1 for none
+        bool roll = false, breakdown = false;   // pressed in this block
+        bool loop = false;
         std::array<bool, laneCount> out {};
+        double energy = 0.5, accents = 0.5;     // 0 to 1. Halfway is as the track
+        int rollSize = 2, breakdownBars = 16;
     };
     struct Place
     {
         int beat = 0, bar = 0;
         bool over = false;                      // after the set's last bar
+        int left = 0, length = 0;               // in a breakdown: bars to the drop, of how many
+        bool rolling = false;                   // one by hand, now or at the end of the next bar
     };
 
     void prepare (double rate, const Set* toPlay) noexcept
     {
         sampleRate = rate;
         set = toPlay;
-        now = was = {};
-        cut = -1.0e9;
+        jam.load (toPlay);
         playing = false;
-        kit = -1;
+        kit = dressing = -1;
         held.fill (0);
         stopped = 0;
         setups = 0;
         levelsIn.fill (-1);
-        shown = {};
-        stepNow = -1;
+        forgetBars();
+        show (-1.0);
     }
 
     void run (const engine::HostTime& time, const Asked& asked, int samples) noexcept
@@ -52,7 +58,7 @@ public:
         if (goes)
             play (*time.beats, *time.bpm / 60.0 / sampleRate, asked, samples);
         else
-            rest (asked, samples);
+            idle (asked, samples);
         for (std::size_t d = 0; d < held.size(); ++d)
             if (held[d] > 0)
             {
@@ -72,71 +78,72 @@ public:
         playing = goes;
         // In time order; what was added first stays first. By hand, as a library sort can ask for memory.
         for (int i = 1; i < count; ++i)
-            for (int j = i; j > 0 && sent[static_cast<std::size_t> (j)].at < sent[static_cast<std::size_t> (j - 1)].at; --j)
-                std::swap (sent[static_cast<std::size_t> (j)], sent[static_cast<std::size_t> (j - 1)]);
+            for (int j = i; j > 0 && sent[index (j)].at < sent[index (j - 1)].at; --j)
+                std::swap (sent[index (j)], sent[index (j - 1)]);
     }
 
-    std::span<const Message> messages() const noexcept { return { sent.data(), static_cast<std::size_t> (count) }; }
+    std::span<const Message> messages() const noexcept { return { sent.data(), index (count) }; }
     bool isPlaying() const noexcept { return playing; }
+    bool isLoop() const noexcept { return jam.isLoop(); }
     Place place() const noexcept { return shown; }
     int step() const noexcept { return stepNow; }   // 0 to 15, or -1 when nothing plays
     int kitNow() const noexcept { return kit; }     // the kit it last asked for, counted from 0, or -1
 
 private:
     static constexpr double lead = 0.030;       // seconds before a beat's first hit that its kit is asked for
+    static constexpr double settle = 0.045;     // seconds ahead that is settled already: a press changes what comes after
+    static constexpr double early = 0.145;      // seconds before its line that a bar is made up
     static constexpr double shortNote = 0.040;
     static constexpr int nudge = 10;            // the machine passes over a level it thinks it has, so each goes out this much off first
-    struct Start
+    struct Spot
     {
-        int beat = 0;
-        long bar = 0;   // the host bar its first bar is on
+        long n = 0;
+        int step = 0;
+        bool found = false;
     };
 
-    // What a host bar holds: the beat that started there, or the one after it once that has been played, and so on.
-    Place placeOf (const Start& s, long hostBar) const noexcept
+    static std::size_t index (long i) noexcept { return static_cast<std::size_t> (i); }
+    double lineOf (long n) const noexcept { return static_cast<double> (zero + n) * 4.0; }
+    bool isBeat (int beat) const noexcept { return beat >= 0 && beat < static_cast<int> (set->beats.size()); }
+    void forgetBars() noexcept
     {
-        Place p { s.beat, 0, false };
-        auto n = hostBar - s.bar;
-        for (; p.beat < static_cast<int> (set->beats.size()); ++p.beat)
-        {
-            const auto bars = static_cast<long> (set->beats[static_cast<std::size_t> (p.beat)].bars.size());
-            if (n < bars)
-            {
-                p.bar = static_cast<int> (std::max (0L, n));
-                return p;
-            }
-            n -= bars;
-        }
-        return { static_cast<int> (set->beats.size()) - 1, 0, true };
+        bars = 0;
+        current = -1;
     }
-    Place at (double beats) const noexcept { return placeOf (beats < cut ? was : now, static_cast<long> (std::floor (beats / 4.0 + 1.0e-9))); }
 
-    void rest (const Asked& asked, int samples) noexcept
+    void idle (const Asked& asked, int samples) noexcept
     {
         if (playing)
         {
             letGo();
-            // Play starts the beat it was stopped in again, from its top. After the last one, the set.
-            now = { shown.over ? 0 : shown.beat, 0 };
             levelsIn.fill (-1);
+            dressing = -1;
+            forgetBars();
+            jam.start();
             stopped = 0;
             setups = 2;
             // The kit is on already, and a fader moved by hand is left as it is. Only another beat's has to be chosen.
-            if (kit != kitOf (now.beat))
-                chooseKit (now.beat, 0);
+            if (kit != kitOf (jam.state().beat))
+                chooseKit (jam.state().beat, 0);
         }
-        if (asked.beat >= 0 && asked.beat < static_cast<int> (set->beats.size()))
+        turnKnobs (asked);
+        if (asked.loop != jam.isLoop())
         {
-            now = { asked.beat, 0 };
-            chooseKit (now.beat, 0);
+            jam.follow (! asked.loop);
+            jam.arrive (0);
         }
-        shown = { now.beat, 0, false };
-        stepNow = -1;
+        if (isBeat (asked.beat))
+        {
+            jam.choose (asked.beat);
+            jam.arrive (0);
+            chooseKit (asked.beat, 0);
+        }
+        show (-1.0);
         // Once loaded, the kit goes out after a second, and again at four: a host may not have its ports open at once.
         stopped += samples;
         if (setups < 2 && stopped >= static_cast<long> ((setups == 0 ? 1.0 : 4.0) * sampleRate))
         {
-            chooseKit (now.beat, 0);
+            chooseKit (jam.state().beat, 0);
             ++setups;
         }
     }
@@ -148,82 +155,240 @@ private:
         const auto from = follows ? next : beat - 1.0e-6;
         const auto end = beat + samples * each;
         next = end;
+        const auto second = sampleRate * each;   // in quarter notes
+        settled = from + settle * second;
         if (! follows)
         {
+            // Play starts the beat from its top. Where the host jumps, the track goes on. Both from the next bar line.
             letGo();
-            firstBar = static_cast<long> (std::ceil (beat / 4.0 - 1.0e-4));
-            // Play: from the beat's top. The host jumped: on with the track, from the next bar line.
-            if (shown.over)
-                now = { 0, firstBar };
-            else
-                now = { shown.beat, firstBar - shown.bar - (playing && stepNow >= 0 ? 1 : 0) };
-            was = now;
-            cut = -1.0e9;
+            const auto bar = ! playing ? jam.bar : current >= 0 ? current + 1 : bars > 0 ? made[0].n : jam.bar;
+            const auto line = static_cast<long> (std::ceil (beat / 4.0 - 1.0e-4));
+            if (! jam.over())
+                jam.bar = bar;
+            zero = line - jam.bar;
+            forgetBars();
+            dress (jam.state().beat, lineOf (jam.bar));
         }
-        if (asked.beat >= 0 && asked.beat < static_cast<int> (set->beats.size()))
-        {
-            if (from >= cut)
-                was = now;
-            cut = std::max (std::ceil (from + (lead + 0.015) * sampleRate * each), static_cast<double> (firstBar) * 4.0);
-            now = { asked.beat, static_cast<long> (std::floor (cut / 4.0 + 1.0e-9)) };
-        }
+        press (asked);
 
-        // The kit for what comes next, a little ahead. One that is late goes out at once.
-        const auto ahead = lead * sampleRate * each;
-        const auto soon = at (std::max (end + ahead, static_cast<double> (firstBar) * 4.0));
-        if (! soon.over && kitOf (soon.beat) != kit)
+        moveOn (from);
+        while (bars > 0 && made[0].n < current - 1)
         {
-            // The first sample from which the change is within reach.
-            int when = 0;
-            for (int high = samples - 1; when < high;)
+            for (int i = 1; i < bars; ++i)
+                made[index (i - 1)] = made[index (i)];
+            --bars;
+        }
+        while (! jam.over() && bars < static_cast<int> (made.size()) && lineOf (jam.bar) < end + early * second)
+            if (jam.take (made[index (bars)]))
+                ++bars;
+        if (jam.isComing())
+        {
+            auto first = lineOf (jam.comingAt());
+            for (int i = 0; i < bars; ++i)
+                if (made[index (i)].n == jam.comingAt())
+                    for (int h = 0; h < made[index (i)].count; ++h)
+                        first = std::min (first, lineOf (made[index (i)].n) + made[index (i)].hits[index (h)].at / 4.0);
+            if (first < end + settle * second)
             {
-                const int middle = (when + high) / 2;
-                if (at (beat + middle * each + ahead).beat == soon.beat)
-                    high = middle;
-                else
-                    when = middle + 1;
+                const auto line = lineOf (jam.comingAt());
+                jam.handOver();
+                dress (jam.state().beat, line);
             }
-            chooseKit (soon.beat, when);
+        }
+        moveOn (from);   // the first bar is made in the block it starts in
+
+        if (dressing >= 0)
+        {
+            const auto at = static_cast<int> (std::ceil ((dressAt - lead * second - beat) / each - 1.0e-6));
+            if (kitOf (dressing) == kit)
+                dressing = -1;
+            else if (at < samples)
+                chooseKit (std::exchange (dressing, -1), std::max (0, at));
         }
 
-        // A hit can be early for its bar, or late enough to be in the next.
-        const auto here = static_cast<long> (std::floor (from / 4.0));
-        const auto last = static_cast<long> (std::floor (end / 4.0)) + 1;
-        for (const bool old : { true, false })
-            for (auto b = std::max (here - 1, firstBar); b <= last; ++b)
-            {
-                const auto p = placeOf (old ? was : now, b);
-                if (p.over || b < (old ? was : now).bar)
-                    continue;
-                const auto& playsBeat = set->beats[static_cast<std::size_t> (p.beat)];
-                for (const auto& hit : playsBeat.bars[static_cast<std::size_t> (p.bar)])
+        for (;;)   // in time order
+        {
+            Strike* soonest = nullptr;
+            double when = end;
+            for (int i = 0; i < bars; ++i)
+                for (int h = 0; h < made[index (i)].count; ++h)
                 {
-                    const auto line = static_cast<double> (b) * 4.0;
-                    // The bar after a change can't have a hit before it, so an early one there is on the line.
-                    const bool first = b == firstBar || p.bar == 0;
-                    const auto when = first ? std::max (line, line + hit.step / 4.0) : line + hit.step / 4.0;
-                    if (when < from || when >= end || (when < cut) != old)
-                        continue;
-                    if (isOut (asked, playsBeat, hit.lane))
-                        continue;
-                    strike (hit, std::clamp (static_cast<int> (std::lround ((when - beat) / each)), 0, samples - 1), each);
+                    auto& hit = made[index (i)].hits[index (h)];
+                    const auto at = lineOf (made[index (i)].n) + hit.at / 4.0;
+                    if (! hit.done && at < when)
+                    {
+                        when = at;
+                        soonest = &hit;
+                    }
                 }
-            }
-
-        const auto p = at (from + 1.0e-6);
-        if (here >= firstBar)
-            shown = p;
-        stepNow = here < firstBar || p.over ? -1 : std::clamp (static_cast<int> ((from - static_cast<double> (here) * 4.0) * 4.0 + 1.0e-4), 0, 15);
+            if (soonest == nullptr)
+                break;
+            soonest->done = true;
+            if (! isOut (asked, *soonest))
+                strike (*soonest, asked.accents, std::clamp (static_cast<int> (std::lround ((when - beat) / each)), 0, samples - 1), each);
+        }
+        show (from);
     }
 
-    static bool isOut (const Asked& asked, const Beat& beat, int lane) noexcept
+    void moveOn (double at) noexcept
     {
-        const auto l = static_cast<std::size_t> (lane);
-        const auto group = laneGroups[l];
-        return asked.out[static_cast<std::size_t> (group)] || (beat.extra[l] && asked.out[l]);
+        for (int i = 0; i < bars; ++i)
+            if (const auto n = made[index (i)].n; n > current && at >= lineOf (n) - 1.0e-5)
+                jam.here = current = n;
     }
 
-    int kitOf (int beat) const noexcept { return set->beats[static_cast<std::size_t> (beat)].kit - 1; }   // counted from 0, as it is sent
+    void turnKnobs (const Asked& asked) noexcept
+    {
+        jam.energy = asked.energy;
+        jam.roll = asked.rollSize;
+        jam.rest = asked.breakdownBars;
+    }
+
+    // What has been pressed or turned since the last block
+    void press (const Asked& asked) noexcept
+    {
+        const bool turned = std::abs (jam.energy - asked.energy) > 1.0e-9 || jam.roll != asked.rollSize, longer = jam.rest != asked.breakdownBars;
+        turnKnobs (asked);
+        if (longer && jam.resting())
+        {
+            const auto spot = nextSpot (1);
+            auto* bar = spot.found ? find (spot.n) : nullptr;
+            if (bar == nullptr || bar->hand < 0)   // otherwise it is on its way back already
+                jam.relast (bar == nullptr ? jam.bar + 1 : spot.step > 14 ? spot.n + 2 : spot.n + 1);
+        }
+        if (turned || longer)
+            change (1);
+        if (jam.over() && settled >= lineOf (jam.bar))
+        {
+            // The set is over. Only a beat starts it again, on the next bar line
+            if (! isBeat (asked.beat))
+                return;
+            zero = static_cast<long> (std::ceil (settled / 4.0)) - jam.bar;
+            forgetBars();
+            jam.choose (asked.beat);
+            jam.arrive (jam.bar);
+            return dress (asked.beat, lineOf (jam.bar));
+        }
+        if (asked.loop != jam.isLoop())
+        {
+            jam.follow (! asked.loop);
+            change (4);
+        }
+        if (isBeat (asked.beat))
+        {
+            jam.choose (asked.beat);
+            change (4);
+        }
+        if (asked.breakdown)
+        {
+            const bool back = jam.resting();
+            const auto spot = nextSpot (back ? 1 : 4);
+            if (! back)
+                jam.breakdown (spot.found ? spot.n : jam.bar, spot.step);
+            else if (spot.found && spot.step <= 14)   // a roll to the end of the bar, and everything lands on the 1
+            {
+                jam.land (spot.n + 1);
+                find (spot.n)->hand = spot.step;
+            }
+            else
+                jam.land (spot.found ? spot.n + 2 : jam.bar + 1);
+            change (back ? 1 : 4);
+        }
+        if (asked.roll)
+        {
+            // From the next step to the end of the bar. With less than two steps left, the next bar ends with one
+            const auto spot = nextSpot (1);
+            if (! spot.found || spot.step > 14)
+                jam.handNext = 12;
+            else if (auto* bar = find (spot.n); bar->hand < 0)
+            {
+                bar->hand = spot.step;
+                change (1);
+            }
+        }
+    }
+
+    MadeBar* find (long n) noexcept
+    {
+        for (int i = 0; i < bars; ++i)
+            if (made[index (i)].n == n)
+                return &made[index (i)];
+        return nullptr;
+    }
+    // Where a change can come in: the next step that is a multiple of grid, in the bars made so far
+    Spot nextSpot (int grid) const noexcept
+    {
+        for (int i = 0; i < bars; ++i)
+        {
+            const auto n = made[index (i)].n;
+            if (n < current)
+                continue;
+            const auto step = std::max (0, static_cast<int> (std::ceil ((settled - lineOf (n)) * 4.0 / grid - 0.01)) * grid);
+            if (step < 16)
+                return { n, step, true };
+        }
+        return {};
+    }
+    // What is playing is made up again from there on, and so is any bar after it
+    void change (int grid) noexcept
+    {
+        const auto spot = nextSpot (grid);
+        jam.arrive (spot.found ? spot.n : jam.bar);
+        for (int i = 0; spot.found && i < bars; ++i)
+        {
+            auto& bar = made[index (i)];
+            if (bar.n < spot.n)
+                continue;
+            const auto start = bar.n == spot.n ? spot.step : 0;
+            old = bar;
+            jam.make (fresh, old.n, old.hand);
+            bar = fresh;
+            bar.count = 0;
+            for (int h = 0; h < old.count; ++h)
+                if (auto hit = old.hits[index (h)]; hit.at < start - 0.5)
+                {
+                    if (hit.beat == fresh.beat)
+                        hit.top = fresh.top[index (laneGroups[index (hit.lane)])];
+                    bar.add (hit);
+                }
+            for (int h = 0; h < fresh.count; ++h)
+                if (auto hit = fresh.hits[index (h)]; hit.at >= start - 0.5)
+                {
+                    if (old.beat != fresh.beat)   // none of another beat's hits can come before its kit
+                        hit.at = std::max (hit.at, static_cast<double> (start));
+                    bar.add (hit);
+                }
+        }
+        dress (jam.state().beat, spot.found ? lineOf (spot.n) + spot.step / 4.0 : lineOf (jam.bar));
+    }
+    void dress (int beat, double at) noexcept
+    {
+        dressing = beat;
+        dressAt = at;
+    }
+
+    void show (double at) noexcept
+    {
+        const auto& s = jam.state();
+        shown = { s.beat, set != nullptr && isBeat (s.beat) ? set->beats[index (s.beat)].top : 0 };
+        stepNow = -1;
+        if (at < 0.0 && current < 0)
+            return;
+        if (const auto* bar = find (current); current >= 0 && bar != nullptr)
+        {
+            const auto step = static_cast<int> ((at - lineOf (current)) * 4.0 + 1.0e-4);
+            shown = { bar->beat, std::max (0, bar->track), jam.over() && at >= lineOf (jam.bar), bar->left, jam.breakdownBars(), (bar->hand >= 0 && bar->left == 0) || jam.handNext >= 0 };
+            stepNow = shown.over ? -1 : std::clamp (step, 0, 15);
+        }
+    }
+
+    bool isOut (const Asked& asked, const Strike& hit) const noexcept
+    {
+        const auto lane = index (hit.lane);
+        return (asked.out[index (laneGroups[lane])] && ! (hit.roll && hit.always)) || (! hit.roll && set->beats[index (hit.beat)].extra[lane] && asked.out[lane]);
+    }
+
+    int kitOf (int beat) const noexcept { return set->beats[index (beat)].kit - 1; }   // counted from 0, as it is sent
 
     void chooseKit (int beat, int atSample) noexcept
     {
@@ -235,27 +400,31 @@ private:
         for (std::size_t i = 0; i < after.size(); ++i)
             levelsIn[i] = atSample + static_cast<int> (after[i] * sampleRate);
     }
-
     void sendLevels (int atSample, int off) noexcept
     {
-        const auto& levels = set->beats[static_cast<std::size_t> (levelsFor)].levels;
+        const auto& levels = set->beats[index (levelsFor)].levels;
         for (std::size_t d = 0; d < levels.size(); ++d)
             if (levels[d] >= 0)
                 add (atSample, 0xb0 | tr6s::channel, tr6s::drums[d].level, levels[d] + off > 127 ? levels[d] - off : levels[d] + off);
     }
 
-    void strike (const Hit& hit, int atSample, double each) noexcept
+    void strike (const Strike& hit, double accents, int atSample, double each) noexcept
     {
-        auto& left = held[static_cast<std::size_t> (hit.drum)];
-        if (left > 0)
-            release (hit.drum, std::min (left - 1, atSample));
-        add (atSample, 0x90 | tr6s::channel, tr6s::drums[static_cast<std::size_t> (hit.drum)].note, hit.velocity);
-        left = atSample + 1 + static_cast<int> (std::min (shortNote * sampleRate, 0.1 / each));
+        const auto& beat = set->beats[index (hit.beat)];
+        const auto dB = 40.0 * std::log10 (Jam::accented (hit.level, hit.top, accents * 2.0) / beatfile::top);
+        for (const auto& part : beat.plays[index (hit.lane)])
+        {
+            auto& left = held[index (part.drum)];
+            if (left > 0)
+                release (part.drum, std::min (left - 1, atSample));
+            add (atSample, 0x90 | tr6s::channel, tr6s::drums[index (part.drum)].note, beatfile::velocityFor (beat.loud[index (part.drum)], dB + part.under));
+            left = atSample + 1 + static_cast<int> (std::min (shortNote * sampleRate, 0.1 / each));
+        }
     }
     void release (int drum, int atSample) noexcept
     {
-        add (atSample, 0x80 | tr6s::channel, tr6s::drums[static_cast<std::size_t> (drum)].note, 0);
-        held[static_cast<std::size_t> (drum)] = 0;
+        add (atSample, 0x80 | tr6s::channel, tr6s::drums[index (drum)].note, 0);
+        held[index (drum)] = 0;
     }
     void letGo() noexcept
     {
@@ -266,15 +435,21 @@ private:
     void add (int atSample, int status, int first, int second) noexcept
     {
         if (count < static_cast<int> (sent.size()))
-            sent[static_cast<std::size_t> (count++)] = { atSample, { static_cast<std::uint8_t> (status), static_cast<std::uint8_t> (first), static_cast<std::uint8_t> (std::max (0, second)) }, second < 0 ? 2 : 3 };
+            sent[index (count++)] = { atSample, { static_cast<std::uint8_t> (status), static_cast<std::uint8_t> (first), static_cast<std::uint8_t> (std::max (0, second)) }, second < 0 ? 2 : 3 };
     }
 
     const Set* set = nullptr;
+    Jam jam;
     double sampleRate = 48000.0;
-    double next = 0.0;             // the beat the last block ended on
-    Start now, was;                // what plays from `cut` on, and before it
-    double cut = -1.0e9;
-    long firstBar = 0;             // nothing plays from a bar before this one
+    double next = 0.0;                    // the beat the last block ended on
+    double settled = 0.0;                 // a press changes what comes after this
+    long zero = 0;                        // the host's bar that bar 0 is on
+    std::array<MadeBar, 6> made {};       // the bars made up so far, from the one before the one being heard
+    int bars = 0;
+    long current = -1;                    // the bar being heard, or -1
+    MadeBar fresh, old;
+    int dressing = -1;                    // the beat whose kit is to be asked for, and when it is for
+    double dressAt = 0.0;
     Place shown;
     int stepNow = -1, kit = -1, levelsFor = 0;
     std::array<int, 6> levelsIn {};

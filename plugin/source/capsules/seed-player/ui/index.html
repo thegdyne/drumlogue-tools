@@ -7,7 +7,7 @@
 <style>
   :root { --kick: #ffb53a; --snare: #ff6a4c; --hats: #6fcfe6; --cream: #f2e8cc; --well: #0b1510; --line: #4d6a55; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #193526; color: var(--cream); font-family: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif; user-select: none; }
-  #sheet { box-sizing: border-box; width: 760px; height: 500px; padding: 20px 26px; transform-origin: 0 0; }
+  #sheet { box-sizing: border-box; width: 760px; height: 650px; padding: 20px 26px; transform-origin: 0 0; }
   h1 { margin: 0; font-size: 26px; float: left; }
   #host { text-align: right; font-size: 20px; line-height: 32px; color: #cfc3a0; }
   #say { margin: 16px 0 10px; font-size: 34px; font-weight: 700; height: 42px; white-space: nowrap; }
@@ -20,6 +20,16 @@
   #set .is { background: var(--cream); border-color: var(--cream); color: #14251b; }
   .drum { border-color: var(--c); }
   .drum.is { background: var(--c); color: #14100a; }
+  #jam button { height: 84px; border-color: #b3bfa8; }
+  #jam .is { background: var(--cream); border-color: var(--cream); color: #14251b; }
+  #knobs { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; margin-top: 20px; }
+  #knobs > div > p { margin: 0 0 6px; display: flex; justify-content: space-between; font-size: 19px; font-weight: 700; }
+  #knobs > div > p span { font-weight: 500; color: #cfc3a0; }
+  input { -webkit-appearance: none; appearance: none; width: 100%; height: 36px; margin: 0; background: linear-gradient(var(--line), var(--line)) center / 2px 20px no-repeat, linear-gradient(var(--well), var(--well)) center / 100% 12px no-repeat; cursor: pointer; }
+  input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 36px; border-radius: 6px; background: var(--cream); }
+  .pick { display: flex; gap: 6px; }
+  .pick button { flex: 1; height: 40px; font-size: 17px; font-weight: 500; }
+  .pick .is { background: var(--cream); border-color: var(--cream); color: #14251b; font-weight: 700; }
   [hidden] { display: none; }
 </style>
 </head>
@@ -31,12 +41,14 @@
   <div id="track"><div id="gone"></div></div>
   <div class="pads" id="set"></div>
   <div class="pads" id="drums"></div>
+  <div class="pads" id="jam"></div>
+  <div id="knobs"></div>
 </div>
 <script>
 {
   const $ = id => document.getElementById(id);
   const say = (e, text) => { if (e.textContent !== text) e.textContent = text; };
-  const fit = () => { $("sheet").style.transform = `scale(${Math.min(innerWidth / 760, innerHeight / 500)})`; };
+  const fit = () => { $("sheet").style.transform = `scale(${Math.min(innerWidth / 760, innerHeight / 650)})`; };
   addEventListener("resize", fit);
   fit();
 
@@ -62,23 +74,53 @@
     return c;
   });
   for (const p of pads) p.e.hidden = true;
+  const jam = {};
+  for (const [id, name, momentary] of [["loop", "Loop", false], ["breakdown", "Breakdown", true], ["roll", "Roll", true]]) { jam[id] = controls[id] = makeButton(id, $("jam"), momentary); jam[id].name.textContent = name; }
+
+  // The ones that are set: two sliders, two rows to pick from. Each is a control as plugin.link wants it.
+  const makeSetting = (id, title, usual, build) => {
+    const box = document.createElement("div"), head = document.createElement("p"), name = document.createElement("b"), words = document.createElement("span");
+    name.textContent = title; head.append(name, words); box.append(head); $("knobs").append(box);
+    let v = usual;
+    const heard = new Set(), draw = build(box, to => control.setNormalisedValue(to), words);
+    const control = controls[id] = { getNormalisedValue: () => v, setNormalisedValue: to => { v = to; draw(v); for (const f of heard) f(); }, valueChangedEvent: { addListener: f => heard.add(f) } };
+    draw(v);
+  };
+  const slider = say0 => (box, set, words) => {
+    const e = document.createElement("input"); e.type = "range"; e.min = 0; e.max = 1; e.step = 0.01; box.append(e);
+    e.oninput = () => set(+e.value); e.ondblclick = () => set(0.5);
+    return v => { e.value = v; say(words, say0(v)); };
+  };
+  const picker = labels => (box, set) => {
+    const row = document.createElement("div"); row.className = "pick"; box.append(row);
+    const all = labels.map((l, i) => { const b = document.createElement("button"); b.textContent = l; b.onpointerdown = p => { if (p.button === 0) set(i / (labels.length - 1)); }; b.onclick = c => { if (!c.detail) set(i / (labels.length - 1)); }; row.append(b); return b; });
+    return v => all.forEach((b, i) => b.classList.toggle("is", i === Math.round(v * (labels.length - 1))));
+  };
+  makeSetting("energy", "Energy", 0.5, slider(v => v < 0.05 ? "sparsest" : v < 0.47 ? "sparser" : v <= 0.53 ? "as the track" : v < 0.95 ? "busier" : "busiest"));
+  makeSetting("accents", "Accents", 0.5, slider(v => v < 0.03 ? "all even" : v < 0.45 ? "softer" : v <= 0.55 ? "as the track" : "stronger"));
+  makeSetting("roll_size", "Roll size", 0.5, picker(["Tiny", "Small", "Medium", "Big", "Huge"]));
+  makeSetting("breakdown_bars", "Breakdown lasts", 2 / 3, picker(["4 bars", "8 bars", "16 bars", "32 bars"]));
+  const bars = n => `${n} bar${n === 1 ? "" : "s"}`;
 
   const WHY = ["", "No beats yet: beats.json isn't there", "I can't read beats.json", "There are no beats in beats.json"];
   const show = ({ now, beats }) => {
     if (!now || !beats) return;
-    const [state, playing, place, bar, over, step, bpm, kit] = now, at = i => beats.slice(i * 6, i * 6 + 6);
+    const [state, playing, place, bar, over, step, bpm, kit, loop, left, length, rolling] = now, at = i => beats.slice(i * 6, i * 6 + 6);
     pads.forEach((p, i) => {
-      const [number, , bars] = at(i);
+      const [number, , long] = at(i);
       p.e.hidden = !number;
-      say(p.name, String(number)); say(p.small, `${bars} bars`);
+      say(p.name, String(number)); say(p.small, `${long} bars`);
       p.e.classList.toggle("is", i === place && !over);
     });
-    const [number, , bars, ...extras] = at(place), next = place < 7 ? at(place + 1)[0] : 0;
+    const [number, , total, ...extras] = at(place), next = place < 7 ? at(place + 1)[0] : 0;
     extras.forEach((has, i) => { drums[3 + i].e.hidden = !has; });
     say($("host"), [bpm ? `${Math.round(bpm * 100) / 100} BPM` : "", kit ? `kit ${kit}` : ""].filter(Boolean).join(", "));
     say($("say"), state ? WHY[state] : !playing ? `Press play in your DAW: beat ${number}` : over ? "That was the last beat" : step < 0 ? "Starting on the next bar"
-      : `Beat ${number}, bar ${bar + 1} of ${bars}. ${next ? `Then ${next}` : "Last one"}`);
-    $("gone").style.width = `${over ? 100 : playing && bars ? Math.round(1000 * bar / bars) / 10 : 0}%`;
+      : left ? (left === 1 ? "Here it comes" : `Full beat in ${bars(left)}`) : loop ? `Beat ${number}, going round` : `Beat ${number}, bar ${bar + 1} of ${total}. ${next ? `Then ${next}` : "Last one"}`);
+    jam.loop.e.classList.toggle("is", !!loop); say(jam.loop.small, loop ? "press for the whole track" : "2 bars, round and round");
+    jam.breakdown.e.classList.toggle("is", !!left); say(jam.breakdown.small, left ? "press to come back" : "no kick, then the drop");
+    jam.roll.e.classList.toggle("is", !!rolling); say(jam.roll.small, "to the end of the bar");
+    $("gone").style.width = `${over ? 100 : left ? Math.round(1000 * (length - left) / length) / 10 : loop ? 0 : playing && total ? Math.round(1000 * bar / total) / 10 : 0}%`;
   };
   addEventListener("DOMContentLoaded", () => {
     if (!window.plugin) return;
