@@ -91,6 +91,27 @@ TEST_CASE ("Seed Player: the file is read in its own order, with the closest sou
     CHECK (beatfile::read ("{").state == Set::unreadable);
     CHECK (beatfile::read (R"({ "beats": { "9": { "bpm": 120, "bars": 1, "clean": {} } } })").state == Set::unreadable);
     CHECK (beatfile::read (R"({ "beats": {} })").state == Set::noBeat);
+    CHECK (set.beats[0].kit == 86);
+    CHECK (set.beats[1].kit == 87);
+}
+
+TEST_CASE ("Seed Player: the file can give the order, and each beat's kit", "[seed]")
+{
+    const std::string beat = R"({ "bpm": 120, "bars": 1, "clean": { "kick": [[1, 0, 110]] }, "tr6s": { "plays": { "kick": [["BD", 0]] } } })";
+    const auto with = [&] (const std::string& order) { return beatfile::read (R"({ "set": )" + order + R"(, "beats": { "3": )" + beat + R"(, "5": )" + beat + "} }"); };
+    const auto set = with ("[[5, 91], [3, 88]]");
+    REQUIRE (set.beats.size() == 2);
+    CHECK ((set.beats[0].number == 5 && set.beats[0].kit == 91));
+    CHECK ((set.beats[1].number == 3 && set.beats[1].kit == 88));
+    CHECK (with ("[[6, 91]]").state == Set::unreadable);    // no such beat
+    CHECK (with ("[[5, 0]]").state == Set::unreadable);
+
+    Run r (set);
+    r.stop (400);
+    r.play (4.5);
+    const auto kits = r.only (program);
+    REQUIRE (kits.size() == 2);
+    CHECK ((kits[0].first == 90 && kits[1].first == 87));
 }
 
 TEST_CASE ("Seed Player: whole beats in a row, each with its kit just before it, then silence", "[seed]")

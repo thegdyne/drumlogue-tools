@@ -8,10 +8,11 @@ import { join, resolve } from "node:path";
 const page = readFileSync(new URL("../../source/capsules/seed-player/sketch/seed-player-sketch-v17.html", import.meta.url), "utf8");
 const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
 const cut = (from, to) => { const s = scripts[3], i = s.indexOf(from), j = s.indexOf(to, i); if (i < 0 || j < 0) throw new Error(`the page has no ${from}`); return s.slice(i, j); };
-const brain = [scripts[0], scripts[1], cut("const TOP = 118", "const strikes ="), cut("const CHANGES =", "// What has to be sent to make")].join("\n");
+const data = JSON.parse(readFileSync(resolve(process.argv[2]), "utf8"));
+const brain = [scripts[0], scripts[1], cut("const TOP = 118", "const strikes ="), cut("const CHANGES =", "// What has to be sent to make")].join("\n").replace(/const SET = .*/, was => data.set ? `const SET = ${JSON.stringify(data.set.map(s => s[0]))};` : was);
 const { SeedPlayer, GROUPS, velocityFor, wearing, TOP, IN_PLACE } = new Function(`${brain}; return { SeedPlayer, GROUPS, velocityFor, wearing, TOP, IN_PLACE };`)();
 const [file, tests] = process.argv.slice(2).map(p => resolve(p));
-const data = JSON.parse(readFileSync(file, "utf8")), p = new SeedPlayer(data);
+const p = new SeedPlayer(data);
 const NOTE = { BD: 36, SD: 38, LT: 43, HC: 39, CH: 42, OH: 46 }, expected = [];
 p.choose(0); p.past = [];
 for (let n = 0, bar; (bar = p.take()); n++) {

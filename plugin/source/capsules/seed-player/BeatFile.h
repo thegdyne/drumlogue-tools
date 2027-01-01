@@ -6,7 +6,8 @@
 #include <juce_core/juce_core.h>
 #include <vector>
 
-// The set: whole beats, in the order they are played, which is their order in the file. Read off the audio thread.
+// The set: whole beats, in the order they are played. "set" in the file gives that, and each one's kit, as [[beat, kit], ...]. Without it, they
+// go in the file's order, on kits from 86 up. Read off the audio thread.
 namespace capsule
 {
 enum Group { kick, snare, hats };
@@ -24,6 +25,7 @@ struct Hit
 struct Beat
 {
     int number = 0;
+    int kit = 0;                                      // as the machine shows it, from 1
     double bpm = 0.0;                                 // the record's own. The host's is the one played
     std::vector<std::vector<Hit>> bars;               // each in time order
     std::array<bool, laneCount> extra {};             // beside the group's first drum, so it has its own button
@@ -172,14 +174,26 @@ inline Set read (const juce::String& text)
     const auto* beats = file["beats"].getDynamicObject();
     if (beats == nullptr)
         return set;
-    for (const auto& one : beats->getProperties())
+    std::vector<std::pair<int, int>> order;   // beat, kit
+    if (const auto* asked = file["set"].getArray())
+        for (const auto& one : *asked)
+            order.emplace_back (static_cast<int> (one[0]), static_cast<int> (one[1]));
+    else
+        for (const auto& one : beats->getProperties())
+            order.emplace_back (one.name.toString().getIntValue(), tr6s::firstKit + static_cast<int> (order.size()));
+    if (order.size() > Set::most)
+        order.resize (Set::most);
+    for (const auto& [number, kit] : order)
     {
         Beat beat;
-        beat.number = one.name.toString().getIntValue();
-        if (beat.number < 1 || ! readBeat (beat, one.value))
+        beat.number = number;
+        beat.kit = kit;
+        if (number < 1 || kit < 1 || kit > 128 || ! readBeat (beat, file["beats"][juce::Identifier (juce::String (number))]))
+        {
+            set.beats.clear();
             return set;
-        if (set.beats.size() < Set::most)
-            set.beats.push_back (std::move (beat));
+        }
+        set.beats.push_back (std::move (beat));
     }
     set.state = set.beats.empty() ? Set::noBeat : Set::ready;
     return set;

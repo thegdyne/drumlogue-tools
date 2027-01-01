@@ -122,7 +122,7 @@ private:
             stopped = 0;
             setups = 2;
             // The kit is on already, and a fader moved by hand is left as it is. Only another beat's has to be chosen.
-            if (kit != tr6s::firstKit + now.beat)
+            if (kit != kitOf (now.beat))
                 chooseKit (now.beat, 0);
         }
         if (asked.beat >= 0 && asked.beat < static_cast<int> (set->beats.size()))
@@ -171,7 +171,7 @@ private:
         // The kit for what comes next, a little ahead. One that is late goes out at once.
         const auto ahead = lead * sampleRate * each;
         const auto soon = at (std::max (end + ahead, static_cast<double> (firstBar) * 4.0));
-        if (! soon.over && tr6s::firstKit + soon.beat != kit)
+        if (! soon.over && kitOf (soon.beat) != kit)
         {
             // The first sample from which the change is within reach.
             int when = 0;
@@ -223,9 +223,11 @@ private:
         return asked.out[static_cast<std::size_t> (group)] || (beat.extra[l] && asked.out[l]);
     }
 
+    int kitOf (int beat) const noexcept { return set->beats[static_cast<std::size_t> (beat)].kit - 1; }   // counted from 0, as it is sent
+
     void chooseKit (int beat, int atSample) noexcept
     {
-        kit = tr6s::firstKit + beat;
+        kit = kitOf (beat);
         levelsFor = beat;
         add (atSample, 0xc0 | tr6s::channel, kit, -1);
         // A kit brings the machine's own faders back. So the levels follow it, and twice more once it must have loaded.

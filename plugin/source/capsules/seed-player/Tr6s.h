@@ -13,5 +13,5 @@ struct Drum
 };
 inline constexpr std::array<Drum, 6> drums { { { "BD", 36, 24 }, { "SD", 38, 29 }, { "LT", 43, 48 }, { "HC", 39, 60 }, { "CH", 42, 63 }, { "OH", 46, 82 } } };
 inline constexpr int channel = 9;      // counted from 0
-inline constexpr int firstKit = 85;    // counted from 0: kit 86 has the set's first beat, 87 its second, and so on
+inline constexpr int firstKit = 86;    // as the machine counts them: the first beat's, where the file doesn't say
 }
