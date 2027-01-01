@@ -8,7 +8,8 @@
 | [python-sounddevice](https://github.com/spatialaudio/python-sounddevice), with PortAudio | recording the drum machine | MIT |
 | [python-soundfile](https://github.com/bastibe/python-soundfile), with libsndfile | reading a recording | BSD 3-clause; libsndfile LGPL |
 | [Demucs](https://github.com/facebookresearch/demucs), model htdemucs | separating the drums | MIT code. Check the model's terms before any release |
-| [PyTorch](https://pytorch.org) | runs Demucs | BSD style |
+| [PyTorch](https://pytorch.org) | runs Demucs and DrumSep | BSD style |
+| [mdxnet-infer](https://github.com/openmirlab/mdxnet-infer), with the DrumSep model by aufr33 and jarredou | splitting the drums into parts, in `tools/every_drum.py` | MIT code. **The model's authors gave it no licence:** treat it as non-commercial. It is fetched by whoever runs the tool, and is never part of this repo |
 | [midi.guide](https://midi.guide/d/korg/drumlogue/) numbers, in `map.json` | notes and controls | CC BY-SA 4.0 |
 | [logue SDK](https://github.com/korginc/logue-sdk) | our own units, in `units/` | BSD 3-clause |
 
