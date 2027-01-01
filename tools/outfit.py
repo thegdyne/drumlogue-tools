@@ -320,8 +320,8 @@ def main():
         track = json.loads(Path(file).read_text())
         record = lanes(track)
         want = wanted(record)
-        found = sorted(((far, name, plan) for name, kit in all_kits.items() for far, plan in [outfits(kit, want)]
-                        if plan), key=lambda f: f[0])
+        found = sorted(((far, name, plan) for name, kit in all_kits.items()
+                        for far, plan in [outfits(kit, want) or (0, None)] if plan), key=lambda f: f[0])
         beats[number] = {**beat(record, track["bpm"]), "setups": [{"kit": name, **plan} for _, name, plan in found[:3]]}
         print(f"\nBeat {number}: {', '.join(f'{lane} {len(h)}' for lane, h in record.items())}")
         for far, name, plan in found[:3]:
