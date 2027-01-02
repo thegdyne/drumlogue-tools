@@ -80,7 +80,7 @@ struct Run
 constexpr int on = 0x99, off = 0x89, knob = 0xb9, program = 0xc9;
 }
 
-TEST_CASE ("Seed Player: the file is read in its own order, with the closest sounds", "[seed]")
+TEST_CASE ("SeedPLYR: the file is read in its own order, with the closest sounds", "[seed]")
 {
     const auto set = small();
     REQUIRE (set.state == Set::ready);
@@ -96,7 +96,7 @@ TEST_CASE ("Seed Player: the file is read in its own order, with the closest sou
     CHECK (set.beats[1].kit == 87);
 }
 
-TEST_CASE ("Seed Player: the file can give the order, and each beat's kit", "[seed]")
+TEST_CASE ("SeedPLYR: the file can give the order, and each beat's kit", "[seed]")
 {
     const std::string beat = R"({ "bpm": 120, "bars": 1, "clean": { "kick": [[1, 0, 110]] }, "tr6s": { "plays": { "kick": [["BD", 0]] } } })";
     const auto with = [&] (const std::string& order) { return beatfile::read (R"({ "set": )" + order + R"(, "beats": { "3": )" + beat + R"(, "5": )" + beat + "} }"); };
@@ -115,7 +115,7 @@ TEST_CASE ("Seed Player: the file can give the order, and each beat's kit", "[se
     CHECK ((kits[0].first == 90 && kits[1].first == 87));
 }
 
-TEST_CASE ("Seed Player: whole beats in a row, each with its kit just before it, then silence", "[seed]")
+TEST_CASE ("SeedPLYR: whole beats in a row, each with its kit just before it, then silence", "[seed]")
 {
     for (const int samples : { 64, 128, 509, 2048 })
     {
@@ -164,7 +164,7 @@ TEST_CASE ("Seed Player: whole beats in a row, each with its kit just before it,
     }
 }
 
-TEST_CASE ("Seed Player: stopped, it is silent, and play starts again", "[seed]")
+TEST_CASE ("SeedPLYR: stopped, it is silent, and play starts again", "[seed]")
 {
     Run r (small());
     r.stop (400);
@@ -193,7 +193,7 @@ TEST_CASE ("Seed Player: stopped, it is silent, and play starts again", "[seed]"
     CHECK (r.only (program).empty());
 }
 
-TEST_CASE ("Seed Player: a beat pressed plays from its top at the next quarter note", "[seed]")
+TEST_CASE ("SeedPLYR: a beat pressed plays from its top at the next quarter note", "[seed]")
 {
     Run r (small());
     r.stop (400);
@@ -221,7 +221,7 @@ TEST_CASE ("Seed Player: a beat pressed plays from its top at the next quarter n
     CHECK (std::abs (q.only (program)[0].at - from - (4 * 24000 - 1440)) <= 1);
 }
 
-TEST_CASE ("Seed Player: drums out and in at once, and one of a pair alone", "[seed]")
+TEST_CASE ("SeedPLYR: drums out and in at once, and one of a pair alone", "[seed]")
 {
     const auto hits = [] (std::initializer_list<int> out) {
         Run r (small());
@@ -240,7 +240,7 @@ TEST_CASE ("Seed Player: drums out and in at once, and one of a pair alone", "[s
     CHECK (hits ({ laneOpenHat }).at (46) == 2);   // there it is the beat's only hat: the Hats button is for it
 }
 
-TEST_CASE ("Seed Player: where the host jumps, the track goes on from the next bar line", "[seed]")
+TEST_CASE ("SeedPLYR: where the host jumps, the track goes on from the next bar line", "[seed]")
 {
     Run r (small());
     r.stop (400);
@@ -258,7 +258,7 @@ TEST_CASE ("Seed Player: where the host jumps, the track goes on from the next b
     CHECK (r.player.place().bar == 0);
 }
 
-TEST_CASE ("Seed Player: a loop goes round two bars, and the track goes on where it was left", "[seed]")
+TEST_CASE ("SeedPLYR: a loop goes round two bars, and the track goes on where it was left", "[seed]")
 {
     Run r (small());
     r.stop (400);
@@ -276,7 +276,7 @@ TEST_CASE ("Seed Player: a loop goes round two bars, and the track goes on where
     CHECK (r.player.place().over);
 }
 
-TEST_CASE ("Seed Player: a breakdown has no kick, ends with a roll, and lands on the 1", "[seed]")
+TEST_CASE ("SeedPLYR: a breakdown has no kick, ends with a roll, and lands on the 1", "[seed]")
 {
     Run r (small());
     r.stop (400);
@@ -303,7 +303,7 @@ TEST_CASE ("Seed Player: a breakdown has no kick, ends with a roll, and lands on
     CHECK (lands);
 }
 
-TEST_CASE ("Seed Player: pressed after the set is over, a beat starts on the next bar line", "[seed]")
+TEST_CASE ("SeedPLYR: pressed after the set is over, a beat starts on the next bar line", "[seed]")
 {
     Run r (small());
     r.stop (400);
@@ -322,9 +322,49 @@ TEST_CASE ("Seed Player: pressed after the set is over, a beat starts on the nex
     CHECK (std::abs (r.only (on)[0].at - from - 48000) < 130);
 }
 
+TEST_CASE ("SeedPLYR: says which beat and bar is next, just before it, on channels of their own", "[seed]")
+{
+    constexpr int beatOn = 0x9e, barOn = 0x9f;
+    for (const int samples : { 64, 509 })
+    {
+        Run r (small());
+        r.stop (400);
+        const auto start = r.sample;
+        r.play (28.0, samples);
+        const auto beats = r.only (beatOn), bars = r.only (barOn);
+        REQUIRE (beats.size() == 5);                 // two bars of 9, three of 4, and nothing after the set
+        REQUIRE (bars.size() == 5);
+        for (std::size_t i = 0; i < 5; ++i)
+        {
+            CHECK (beats[i].first == (i < 2 ? 9 : 4));
+            CHECK (bars[i].first == static_cast<int> (i < 2 ? i : i - 2));
+            CHECK (bars[i].second == 1);
+            const auto line = static_cast<long> (i) * 96000;
+            CHECK (std::abs (bars[i].at - start - std::max (0L, line - 1440)) <= 1);   // 30 ms before, or at once when play starts
+        }
+        CHECK (r.only (0x8e).size() == 5);
+        CHECK (r.only (0x8f).size() == 5);
+    }
+    // Another beat in the middle of a bar is said there and then. A loop says nothing, and neither does a breakdown.
+    Run r (small());
+    r.stop (400);
+    r.play (1.0);
+    r.asked.beat = 1;
+    r.play (3.5);
+    REQUIRE (r.only (beatOn).size() == 2);
+    CHECK (r.only (beatOn)[1].first == 4);
+    r.asked.loop = true;
+    r.play (4.5);
+    const auto many = r.only (barOn).size();
+    r.play (30.0);
+    CHECK (r.only (barOn).size() <= many + 1);
+    r.stop();
+    CHECK (r.only (barOn).size() == r.only (0x8f).size());
+}
+
 // For tools/seed/parity.mjs: the whole of SEED_PLAYER_BEATS at 120, every message. SEED_PLAYER_PRESSES: "step what value", one to a line,
 // each pressed a tenth of a step after that one
-TEST_CASE ("Seed Player: writes what it sends for a real file", "[.seed-file]")
+TEST_CASE ("SeedPLYR: writes what it sends for a real file", "[.seed-file]")
 {
     auto set = beatfile::open();
     REQUIRE (set.state == Set::ready);

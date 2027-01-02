@@ -18,7 +18,7 @@ machine and measures what comes back.
 | **Keeping time** | Measured: hits land 6 to 7.5 ms after they are sent, steady to about 0.4 ms. It sends MIDI clock too |
 | **Knowing the machine** | All 64 factory kits measured, and part of the kit file format worked out |
 | **Drum Player** | Works, and is still being worked on. A plugin that plays the beats from a DAW, with a Launchpad |
-| **Seed Player** | Works. A plugin that plays a set of whole beats on a Roland TR-6S from a DAW, with loops, breakdowns and rolls |
+| **SeedPLYR** | Works. A plugin that plays a set of whole beats on a Roland TR-6S from a DAW, with loops, breakdowns and rolls |
 | **Snap** | Works. A small synth of our own that runs on the drumlogue and adds attack to its analogue drums |
 | **Matching a drum's sound to a recording** | Early. Matching by numbers alone went too far, and an ear still does it better |
 | **Capturing beats** | **Not complete here.** The first stage, which finds the hits in a track, isn't in this repo yet |
@@ -77,7 +77,7 @@ with the drumlogue on input 5. Without one, add `--unchecked` to the end.
 | [docs/REFERENCE.md](docs/REFERENCE.md) | What can be programmed on a drumlogue, and how |
 | [docs/MANUAL-NOTES.md](docs/MANUAL-NOTES.md) | The manual, in short |
 | [docs/CLOCK.md](docs/CLOCK.md) | Checking the clock, and lining up another instrument |
-| [plugin/](plugin/README.md) | Seed Player and Drum Player: what they do and building them |
+| [plugin/](plugin/README.md) | SeedPLYR and Drum Player: what they do and building them |
 | [units/](units/README.md) | Snap: what it does, building it and loading it. And a check that any unit is light enough to leave on |
 
 The docs are working notes, so some are rough, and they mention the gear they were made with.

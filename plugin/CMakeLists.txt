@@ -23,7 +23,7 @@ include(JUCEDefaults)
 # output (Pamplejuce_artefacts, Pamplejuce_VST3), never in a host, so it stays.
 set(PROJECT_NAME "Pamplejuce")
 # What DAWs display, and the bundle file names (Plugin Starter.vst3).
-set(PRODUCT_NAME "Seed Player")
+set(PRODUCT_NAME "SeedPLYR")
 set(COMPANY_NAME "Rumination Lab")
 # Also the CLAP id.
 set(BUNDLE_ID "com.ruminationlab.seedplayer")

@@ -2,10 +2,14 @@
 
 #include "../../engine/HostTime.h"
 #include "Jam.h"
+#include <limits>
 #include <span>
 
 // Plays the set in the host's time: each beat whole, then the next, and silence after the last. Every beat has its own kit. What is
 // pressed comes in on the next step or quarter note, as on the page (sketch/, nextPlace and change).
+//
+// Just before each bar it also says where the track is, for other plugins (SamplePLYR): a note on channel 15, the beat's number, then one on
+// channel 16, the bar from 0, with its 128s in the velocity from 1. Nothing in a loop, in a breakdown or after the set: the track is waiting. The TR-6S listens on 10 only.
 namespace capsule
 {
 class Player
@@ -45,6 +49,8 @@ public:
         stopped = 0;
         setups = 0;
         levelsIn.fill (-1);
+        marks.fill ({});
+        said = none;
         forgetBars();
         show (-1.0);
     }
@@ -66,6 +72,14 @@ public:
                     release (static_cast<int> (d), held[d] - 1);
                 else
                     held[d] -= samples;
+            }
+        for (auto& m : marks)
+            if (m.left > 0)
+            {
+                if (m.left <= samples)
+                    endMark (m, m.left - 1);
+                else
+                    m.left -= samples;
             }
         for (std::size_t i = 0; i < levelsIn.size(); ++i)
             if (levelsIn[i] >= 0)
@@ -94,6 +108,9 @@ private:
     static constexpr double settle = 0.045;     // seconds ahead that is settled already: a press changes what comes after
     static constexpr double early = 0.145;      // seconds before its line that a bar is made up
     static constexpr double shortNote = 0.040;
+    static constexpr int markBeat = 14, markBar = 15;   // channels, counted from 0
+    static constexpr double shortMark = 0.005;
+    static constexpr long none = std::numeric_limits<long>::min();
     static constexpr int nudge = 10;            // the machine passes over a level it thinks it has, so each goes out this much off first
     struct Spot
     {
@@ -109,6 +126,7 @@ private:
     {
         bars = 0;
         current = -1;
+        said = none;
     }
 
     void idle (const Asked& asked, int samples) noexcept
@@ -196,6 +214,18 @@ private:
             }
         }
         moveOn (from);   // the first bar is made in the block it starts in
+
+        for (int i = 0; i < bars; ++i)
+        {
+            const auto& bar = made[index (i)];
+            // Again in the same bar if another beat has taken it over.
+            if (bar.n < current || bar.n < said || (bar.n == said && bar.beat == saidBeat) || lineOf (bar.n) >= end + lead * second)
+                continue;
+            said = bar.n;
+            saidBeat = bar.beat;
+            if (bar.left == 0 && bar.track >= 0)
+                say (set->beats[index (bar.beat)].number, bar.track, std::clamp (static_cast<int> (std::ceil ((lineOf (bar.n) - lead * second - beat) / each - 1.0e-6)), 0, samples - 1));
+        }
 
         if (dressing >= 0)
         {
@@ -426,8 +456,31 @@ private:
         add (atSample, 0x80 | tr6s::channel, tr6s::drums[index (drum)].note, 0);
         held[index (drum)] = 0;
     }
+    void say (int number, int bar, int atSample) noexcept
+    {
+        const std::array<std::array<int, 3>, 2> notes { { { markBeat, number & 127, 1 }, { markBar, bar % 128, 1 + bar / 128 } } };
+        for (std::size_t i = 0; i < marks.size(); ++i)
+        {
+            if (marks[i].left > 0)
+                endMark (marks[i], std::min (marks[i].left - 1, atSample));
+            add (atSample, 0x90 | notes[i][0], notes[i][1], std::min (notes[i][2], 127));
+            marks[i] = { notes[i][0], notes[i][1], atSample + 1 + static_cast<int> (shortMark * sampleRate) };
+        }
+    }
+    struct Mark
+    {
+        int channel = 0, note = 0, left = 0;   // samples until it is let go, from the block's start, plus one; 0 is not held
+    };
+    void endMark (Mark& m, int atSample) noexcept
+    {
+        add (atSample, 0x80 | m.channel, m.note, 0);
+        m.left = 0;
+    }
     void letGo() noexcept
     {
+        for (auto& m : marks)
+            if (m.left > 0)
+                endMark (m, 0);
         for (std::size_t d = 0; d < held.size(); ++d)
             if (held[d] > 0)
                 release (static_cast<int> (d), 0);
@@ -456,6 +509,9 @@ private:
     long stopped = 0;
     int setups = 0;
     bool playing = false;
+    std::array<Mark, 2> marks {};         // what is being said of the bar
+    long said = none;                     // the last bar it was said of, and whose it was
+    int saidBeat = -1;
     std::array<int, tr6s::drums.size()> held {};   // samples until each is let go, from the block's start, plus one; 0 is not held
     std::array<Message, 512> sent {};
     int count = 0;

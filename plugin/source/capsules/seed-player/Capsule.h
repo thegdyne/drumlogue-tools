@@ -6,7 +6,7 @@
 #include "Player.h"
 #include <atomic>
 
-// Seed Player: plays a set of whole drum tracks on a Roland TR-6S over MIDI, one after another, in time with the host, from its file
+// SeedPLYR (Seed Player until 2 January 2027): plays a set of whole drum tracks on a Roland TR-6S over MIDI, one after another, in time with the host, from its file
 // (BeatFile.h). Each beat's sounds are a kit saved on the machine (Tr6s.h). The audio passes through; Output Gain is the starter's.
 namespace capsule
 {
